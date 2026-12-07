@@ -35,3 +35,6 @@ frontend/.vite/
 *.swo
 .idea/
 .vscode/settings.json
+
+# Local isolated Git worktrees
+.worktrees/
