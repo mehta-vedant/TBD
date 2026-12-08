@@ -1,0 +1,37 @@
+import unittest
+
+from persistence.database import create_session_factory
+from persistence.models import Base
+from persistence.run_repository import RunRepository
+
+
+class RunRepositoryTests(unittest.TestCase):
+    def setUp(self):
+        self.session_factory, engine = create_session_factory("sqlite+pysqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        self.repository = RunRepository(self.session_factory)
+
+    def test_transition_persists_run_status_and_ordered_event(self):
+        self.repository.create_run(
+            run_id="run_001",
+            journal_profile_id="apa7",
+            source_sha256="source-hash",
+            rule_set_id="apa7-v1",
+        )
+
+        run = self.repository.transition(
+            run_id="run_001",
+            target_status="queued",
+            stage="intake",
+            event_type="run_queued",
+        )
+
+        self.assertEqual(run.status, "queued")
+        events = self.repository.list_events("run_001")
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].sequence, 1)
+        self.assertEqual(events[0].event_type, "run_queued")
+
+
+if __name__ == "__main__":
+    unittest.main()

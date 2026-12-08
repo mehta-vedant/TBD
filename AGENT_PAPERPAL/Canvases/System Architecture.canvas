@@ -1,0 +1,16 @@
+{
+  "nodes": [
+    {"id":"a7d0e1f2a3b4c5d6","type":"group","x":-40,"y":-50,"width":1900,"height":560,"label":"Verified DOCX Pilot","color":"4"},
+    {"id":"b1c2d3e4f5a6b7c8","type":"text","x":0,"y":80,"width":250,"height":160,"text":"# Author\n\nDOCX, journal profile, article type, submission stage, and constraints","color":"1"},
+    {"id":"c2d3e4f5a6b7c8d9","type":"text","x":330,"y":80,"width":270,"height":160,"text":"# FastAPI\n\nREST, SSE, authentication boundary, and run orchestration","color":"5"},
+    {"id":"d3e4f5a6b7c8d9e0","type":"text","x":680,"y":40,"width":300,"height":240,"text":"# Durable state\n\nPostgreSQL stores runs, events, rule snapshots, findings, and artifact metadata.\n\nObject storage stores files.","color":"3"},
+    {"id":"e4f5a6b7c8d9e0f1","type":"text","x":1060,"y":80,"width":280,"height":160,"text":"# Bounded agents\n\nStructure, applicability, planning, and critic roles use typed evidence tools only.","color":"6"},
+    {"id":"f5a6b7c8d9e0f1a2","type":"text","x":1420,"y":80,"width":330,"height":160,"text":"# Renderer and verifier\n\nDOCX writer, source preservation, OOXML facts, and PDF visual checks.","color":"2"}
+  ],
+  "edges": [
+    {"id":"01a2b3c4d5e6f708","fromNode":"b1c2d3e4f5a6b7c8","fromSide":"right","toNode":"c2d3e4f5a6b7c8d9","toSide":"left","toEnd":"arrow"},
+    {"id":"12b3c4d5e6f70819","fromNode":"c2d3e4f5a6b7c8d9","fromSide":"right","toNode":"d3e4f5a6b7c8d9e0","toSide":"left","toEnd":"arrow"},
+    {"id":"23c4d5e6f708192a","fromNode":"d3e4f5a6b7c8d9e0","fromSide":"right","toNode":"e4f5a6b7c8d9e0f1","toSide":"left","toEnd":"arrow"},
+    {"id":"34d5e6f708192a3b","fromNode":"e4f5a6b7c8d9e0f1","fromSide":"right","toNode":"f5a6b7c8d9e0f1a2","toSide":"left","toEnd":"arrow"}
+  ]
+}
