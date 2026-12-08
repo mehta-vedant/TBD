@@ -30,9 +30,12 @@ class RunRepositoryTests(unittest.TestCase):
 
         self.assertEqual(run.status, "queued")
         events = self.repository.list_events("run_001")
-        self.assertEqual(len(events), 1)
-        self.assertEqual(events[0].sequence, 1)
-        self.assertEqual(events[0].event_type, "run_queued")
+        self.assertEqual(len(events), 2)
+        self.assertEqual([event.sequence for event in events], [1, 2])
+        self.assertEqual(
+            [event.event_type for event in events],
+            ["run_created", "run_queued"],
+        )
 
     def test_create_run_persists_submission_context(self):
         run = self.repository.create_run(

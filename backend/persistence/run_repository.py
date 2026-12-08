@@ -31,7 +31,19 @@ class RunRepository:
                 status=RunStatus.CREATED.value,
             )
             session.add(run)
+            session.add(
+                StageEventRecord(
+                    run_id=run_id,
+                    sequence=1,
+                    stage="intake",
+                    event_type="run_created",
+                )
+            )
         return run
+
+    def get_run(self, run_id: str) -> RunRecord | None:
+        with self._session_factory() as session:
+            return session.get(RunRecord, run_id)
 
     def transition(
         self,

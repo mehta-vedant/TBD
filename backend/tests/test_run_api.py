@@ -18,6 +18,9 @@ class RunApiTests(unittest.TestCase):
         app.include_router(create_runs_router(RunRepository(session_factory)))
         self.client = TestClient(app)
 
+    def tearDown(self):
+        self.client.close()
+
     def test_creates_a_docx_run_with_the_uploaded_source_hash(self):
         source = b"docx fixture bytes"
 
@@ -42,6 +45,12 @@ class RunApiTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "created")
         self.assertEqual(response.json()["journal_profile_id"], "apa7")
         self.assertEqual(response.json()["source_sha256"], hashlib.sha256(source).hexdigest())
+
+        retrieved = self.client.get(f"/v1/runs/{response.json()['run_id']}")
+
+        self.assertEqual(retrieved.status_code, 200)
+        self.assertEqual(retrieved.json()["status"], "created")
+        self.assertEqual(retrieved.json()["events"][0]["event_type"], "run_created")
 
     def test_rejects_a_non_docx_upload(self):
         response = self.client.post(

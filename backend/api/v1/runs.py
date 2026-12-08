@@ -15,6 +15,28 @@ def create_runs_router(repository: RunRepository) -> APIRouter:
     """Build the run API with its persistence dependency supplied by the application."""
     router = APIRouter(prefix="/v1/runs", tags=["runs"])
 
+    def serialize_run(run, *, include_events: bool = False) -> dict:
+        payload = {
+            "run_id": run.run_id,
+            "status": run.status,
+            "journal_profile_id": run.journal_profile_id,
+            "rule_set_id": run.rule_set_id,
+            "source_sha256": run.source_sha256,
+            "article_type": run.article_type,
+            "submission_stage": run.submission_stage,
+        }
+        if include_events:
+            payload["events"] = [
+                {
+                    "sequence": event.sequence,
+                    "stage": event.stage,
+                    "event_type": event.event_type,
+                    "created_at": event.created_at.isoformat(),
+                }
+                for event in repository.list_events(run.run_id)
+            ]
+        return payload
+
     @router.post("", status_code=status.HTTP_201_CREATED)
     async def create_run(
         file: UploadFile = File(...),
@@ -48,14 +70,13 @@ def create_runs_router(repository: RunRepository) -> APIRouter:
             source_sha256=source_sha256,
             **values,
         )
-        return {
-            "run_id": run.run_id,
-            "status": run.status,
-            "journal_profile_id": run.journal_profile_id,
-            "rule_set_id": run.rule_set_id,
-            "source_sha256": run.source_sha256,
-            "article_type": run.article_type,
-            "submission_stage": run.submission_stage,
-        }
+        return serialize_run(run)
+
+    @router.get("/{run_id}")
+    def get_run(run_id: str) -> dict:
+        run = repository.get_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Run not found.")
+        return serialize_run(run, include_events=True)
 
     return router
