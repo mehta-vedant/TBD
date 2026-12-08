@@ -625,16 +625,22 @@ export default function App() {
   // ── File upload → POST /upload ──────────────────────────────
   useEffect(() => {
     if (view !== 'tool' || profiles.length || apiMode === 'legacy' || serverStatus === 'unreachable') return
-    axios.get(`${API}/v1/rule-profiles`, { timeout: 15000 })
+    axios.get(`${API}/openapi.json`, { timeout: 15000 })
       .then((response) => {
+        if (!response.data.paths?.['/v1/rule-profiles']) {
+          setApiMode('legacy')
+          return null
+        }
+        return axios.get(`${API}/v1/rule-profiles`, { timeout: 15000 })
+      })
+      .then((response) => {
+        if (!response) return
         setProfiles(response.data)
         setApiMode('v1')
       })
       // The connection banner already explains an offline local platform. Keep
       // the form calm and retry automatically when the health check recovers.
-      .catch((error) => {
-        if (error.response?.status === 404) setApiMode('legacy')
-      })
+      .catch(() => {})
   }, [view, profiles.length, apiMode, serverStatus])
 
   const handleFileSelect = async (f) => {
