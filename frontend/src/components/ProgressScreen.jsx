@@ -120,7 +120,7 @@ function Confetti() {
   )
 }
 
-export default function ProgressScreen({ jobId, journal, filename, onComplete, onError }) {
+export default function ProgressScreen({ jobId, journal, filename, apiMode, onComplete, onError }) {
   const [status, setStatus] = useState('processing')
   const [progress, setProgress] = useState(0)
   const [stepIndex, setStepIndex] = useState(0)
@@ -147,7 +147,7 @@ export default function ProgressScreen({ jobId, journal, filename, onComplete, o
   const poll = useCallback(async () => {
     if (!jobId) return
     try {
-      {
+      if (apiMode === 'v1') {
         const response = await axios.get(`${API}/v1/runs/${jobId}`)
         const run = response.data
         const progressByStatus = { created: 10, queued: 30, running: 65, verified: 100, failed: 100 }
@@ -211,7 +211,7 @@ export default function ProgressScreen({ jobId, journal, filename, onComplete, o
         onError('Lost connection to server. Please try again.')
       }
     }
-  }, [jobId, onComplete, onError])
+  }, [apiMode, jobId, onComplete, onError])
 
   useEffect(() => {
     if (!jobId) return

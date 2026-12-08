@@ -5,6 +5,7 @@ import ProgressScreen from './components/ProgressScreen'
 import ResultsScreen from './components/ResultsScreen'
 import SemiCustomPanel from './components/SemiCustomPanel'
 import GuidelinesUpload from './components/GuidelinesUpload'
+import JournalSearch from './components/JournalSearch'
 
 // Prevent browser from restoring scroll position on refresh
 if (typeof window !== 'undefined') {
@@ -541,6 +542,7 @@ export default function App() {
   const [journal, setJournal] = useState('')
   const [ruleSetId, setRuleSetId] = useState('')
   const [profiles, setProfiles] = useState([])
+  const [apiMode, setApiMode] = useState('detecting')
   const [overrides, setOverrides] = useState({})
   const [guidelineFile, setGuidelineFile] = useState(null)
   const [customRules, setCustomRules] = useState(null)
@@ -622,13 +624,18 @@ export default function App() {
 
   // ── File upload → POST /upload ──────────────────────────────
   useEffect(() => {
-    if (view !== 'tool' || profiles.length || serverStatus === 'unreachable') return
+    if (view !== 'tool' || profiles.length || apiMode === 'legacy' || serverStatus === 'unreachable') return
     axios.get(`${API}/v1/rule-profiles`, { timeout: 15000 })
-      .then((response) => setProfiles(response.data))
+      .then((response) => {
+        setProfiles(response.data)
+        setApiMode('v1')
+      })
       // The connection banner already explains an offline local platform. Keep
       // the form calm and retry automatically when the health check recovers.
-      .catch(() => {})
-  }, [view, profiles.length, serverStatus])
+      .catch((error) => {
+        if (error.response?.status === 404) setApiMode('legacy')
+      })
+  }, [view, profiles.length, apiMode, serverStatus])
 
   const handleFileSelect = async (f) => {
     setFile(f)
@@ -638,20 +645,22 @@ export default function App() {
       return
     }
 
-    if (!f.name.toLowerCase().endsWith('.docx')) {
+    if (apiMode === 'v1' && !f.name.toLowerCase().endsWith('.docx')) {
       setFile(null)
       setUploadInfo(null)
       setError('The verified local workflow accepts DOCX manuscripts only.')
       return
     }
 
-    setError('')
-    setUploadInfo({
-      filename: f.name,
-      file_type: 'docx',
-      size_kb: Math.round(f.size / 1024),
-    })
-    return;
+    if (apiMode === 'v1') {
+      setError('')
+      setUploadInfo({
+        filename: f.name,
+        file_type: 'docx',
+        size_kb: Math.round(f.size / 1024),
+      })
+      return
+    }
 
     setUploading(true)
     try {
@@ -739,14 +748,16 @@ export default function App() {
 
   // ── Pre-check → POST /score/pre ────────────────────────────
   const handlePreCheck = async () => {
-    if (!file || !ruleSetId || !journal) {
+    if (apiMode === 'v1' && (!file || !ruleSetId || !journal)) {
       setError('Choose a DOCX manuscript and an approved rule profile first.')
       return
     }
-    setError('')
-    setView('pre-check')
-    setTrustScore({ rule_set_id: ruleSetId })
-    return
+    if (apiMode === 'v1') {
+      setError('')
+      setView('pre-check')
+      setTrustScore({ rule_set_id: ruleSetId })
+      return
+    }
 
     if (!docId || !journal) return
     try {
@@ -782,14 +793,15 @@ export default function App() {
 
   // ── Format → POST /format (kick off, ProgressScreen handles polling) ──
   const handleFormat = async () => {
-    if (!file || !ruleSetId) {
+    if (apiMode === 'v1' && (!file || !ruleSetId)) {
       setError('Choose a DOCX manuscript and an approved rule profile first.')
       setView('tool')
       return
     }
-    setView('loading')
-    setError('')
-    try {
+    if (apiMode === 'v1') {
+      setView('loading')
+      setError('')
+      try {
       const profile = profiles.find((item) => item.rule_set_id === ruleSetId)
       const formData = new FormData()
       formData.append('file', file)
@@ -802,12 +814,13 @@ export default function App() {
         timeout: 30000,
       })
       setJobId(response.data.run_id)
-    } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(detail || err.message || 'Could not create the verified run.')
-      setView('error')
+      } catch (err) {
+        const detail = err.response?.data?.detail
+        setError(detail || err.message || 'Could not create the verified run.')
+        setView('error')
+      }
+      return
     }
-    return
 
     try {
       const formData = new FormData()
@@ -851,8 +864,9 @@ export default function App() {
 
   // Normalize backend response to match what components expect
   const normalizeResult = (data) => {
-    const checks = data.verification_report?.checks || []
-    return {
+    if (apiMode === 'v1') {
+      const checks = data.verification_report?.checks || []
+      return {
       processing_time_seconds: 0,
       download_url: data.formatted_object_key ? `/v1/runs/${data.run_id}/artifact` : null,
       preview_url: null,
@@ -876,7 +890,8 @@ export default function App() {
       rule_set_id: data.rule_set_id,
       rule_instructions: `Immutable rule snapshot: ${data.rule_snapshot_sha256}`,
       document_structure: null,
-      interpretation_results: {},
+        interpretation_results: {},
+      }
     }
 
     const report = data.compliance_report || {}
@@ -964,7 +979,9 @@ export default function App() {
   }
 
   const isToolView = ['tool', 'pre-check', 'loading', 'success', 'error'].includes(view)
-  const canSubmit = !!file && !!ruleSetId && !!journal && !uploading
+  const canSubmit = apiMode === 'legacy'
+    ? !!docId && !!journal && !uploading && !extracting && (selectedMode !== 'full_custom' || !!guidelineFile)
+    : !!file && !!ruleSetId && !!journal && !uploading
 
   return (
     <div className="app">
@@ -1094,6 +1111,17 @@ export default function App() {
               {/* Step 2: Journal Selection */}
               <div className="step-box">
                 <label className="form-label" style={{ marginBottom: 12, display: 'block' }}>Select Journal Style</label>
+                {apiMode === 'legacy' ? (
+                  <JournalSearch
+                    onSelect={(journalName, source, approvedRuleSetId = '') => {
+                      setJournal(journalName)
+                      setRuleSetId(approvedRuleSetId)
+                      setSelectedMode('standard')
+                    }}
+                    selectedJournal={journal && journal !== 'Custom' ? journal : null}
+                    disabled={uploading}
+                  />
+                ) : <>
                 <select
                   className="profile-select"
                   value={ruleSetId}
@@ -1109,10 +1137,11 @@ export default function App() {
                   {profiles.map((profile) => <option key={profile.rule_set_id} value={profile.rule_set_id}>{profile.display_name}</option>)}
                 </select>
                 {ruleSetId && <p className="profile-helper">This run is pinned to an immutable approved rule snapshot.</p>}
+                </>}
 
               {/* Custom guidelines are intentionally gated until they pass discovery and approval. */}
                 <button
-                  disabled
+                  disabled={apiMode !== 'legacy'}
                   onClick={() => {
                     setJournal('Custom')
                     setRuleSetId('')
@@ -1149,7 +1178,8 @@ export default function App() {
                     </button>
                     <button
                       className={`yn-btn ${selectedMode === 'semi_custom' ? 'selected' : ''}`}
-                      disabled
+                      disabled={apiMode !== 'legacy'}
+                      onClick={() => setSelectedMode('semi_custom')}
                       style={{ padding: '14px', textAlign: 'center' }}
                     >
                       <div style={{ fontWeight: 700, marginBottom: 4, fontSize: '0.85rem' }}>Semi Custom (next)</div>
@@ -1219,7 +1249,10 @@ export default function App() {
                 </p>
               </div>
             ) : (
-              <RunReadiness journal={journal} ruleSetId={ruleSetId} onFormat={handleFormat} onBack={() => {
+              apiMode === 'legacy' ? <PreCheckGauge trustScore={trustScore} onFormat={handleFormat} onBack={() => {
+                setTrustScore(null);
+                setView('tool');
+              }} /> : <RunReadiness journal={journal} ruleSetId={ruleSetId} onFormat={handleFormat} onBack={() => {
                 setTrustScore(null);
                 setView('tool');
               }} />
@@ -1234,6 +1267,7 @@ export default function App() {
           jobId={jobId}
           journal={journal}
           filename={uploadInfo?.filename}
+          apiMode={apiMode}
           onComplete={handlePipelineComplete}
           onError={handlePipelineError}
         />
