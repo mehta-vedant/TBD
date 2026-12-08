@@ -5,7 +5,6 @@ import ProgressScreen from './components/ProgressScreen'
 import ResultsScreen from './components/ResultsScreen'
 import SemiCustomPanel from './components/SemiCustomPanel'
 import GuidelinesUpload from './components/GuidelinesUpload'
-import JournalSearch from './components/JournalSearch'
 
 // Prevent browser from restoring scroll position on refresh
 if (typeof window !== 'undefined') {
@@ -96,15 +95,15 @@ const Icons = {
 }
 
 const FEATURES = [
-  { icon: Icons.file, iconClass: 'fi-blue', title: 'PDF & DOCX Input', desc: 'Upload any research paper up to 10MB. We preserve every word.' },
+  { icon: Icons.file, iconClass: 'fi-blue', title: 'DOCX Intake', desc: 'Upload a manuscript package with strict validation and a source hash.' },
   { icon: Icons.journals, iconClass: 'fi-orange', title: '5 Journal Styles', desc: 'APA 7th, IEEE, Vancouver, Springer & Chicago — built in.' },
   { icon: Icons.chart, iconClass: 'fi-blue', title: 'Compliance Score', desc: 'Section-by-section accuracy score from 0–100.' },
-  { icon: Icons.bolt, iconClass: 'fi-orange', title: 'Lightning Fast', desc: 'Gemini 3 Flash runs 5 AI agents in parallel for fast results.' }
+  { icon: Icons.bolt, iconClass: 'fi-orange', title: 'Durable Processing', desc: 'Redis-backed workers format and verify the generated artifact.' }
 ]
 
 const STEPS = [
-  { icon: Icons.upload, title: 'Upload Your Paper', desc: 'Drop a PDF or DOCX. We extract every section, heading, and citation.' },
-  { icon: Icons.ai, title: 'AI Agents Format It', desc: '5 Gemini agents fix fonts, headings, citations, and references.' },
+  { icon: Icons.upload, title: 'Upload Your DOCX', desc: 'Select a manuscript and an approved journal profile.' },
+  { icon: Icons.ai, title: 'Format & Verify', desc: 'A durable worker applies safe rules and reopens the result.' },
   { icon: Icons.download, title: 'Download & Submit', desc: 'Get a Word document formatted to your journal — ready to submit.' }
 ]
 
@@ -278,6 +277,27 @@ function PreCheckGauge({ trustScore, onFormat, onBack }) {
 }
 
 // ─── Shutter Transition ───────────────────────────────────────
+function RunReadiness({ journal, ruleSetId, onFormat, onBack }) {
+  return (
+    <div className="run-readiness">
+      <div className="readiness-icon">{Icons.check}</div>
+      <h3>Verified rules are ready</h3>
+      <p>
+        This run will use the approved <strong>{journal}</strong> rule snapshot.
+        The formatter changes supported document-level rules, then reopens the
+        generated DOCX for deterministic verification.
+      </p>
+      <div className="readiness-proof"><span>Rule set</span><code>{ruleSetId}</code></div>
+      <div className="pre-check-actions">
+        <button className="btn-primary" style={{ width: 'auto', padding: '14px 32px', margin: 0 }} onClick={onFormat}>
+          Format and Verify {Icons.arrow}
+        </button>
+        <button className="btn-secondary" onClick={onBack}>← Change manuscript or profile</button>
+      </div>
+    </div>
+  )
+}
+
 function Shutter({ onDone }) {
   useEffect(() => { const t = setTimeout(onDone, 1100); return () => clearTimeout(t) }, [])
   return (
@@ -520,6 +540,7 @@ export default function App() {
   const [selectedMode, setSelectedMode] = useState('standard')
   const [journal, setJournal] = useState('')
   const [ruleSetId, setRuleSetId] = useState('')
+  const [profiles, setProfiles] = useState([])
   const [overrides, setOverrides] = useState({})
   const [guidelineFile, setGuidelineFile] = useState(null)
   const [customRules, setCustomRules] = useState(null)
@@ -600,6 +621,13 @@ export default function App() {
   }, [view])
 
   // ── File upload → POST /upload ──────────────────────────────
+  useEffect(() => {
+    if (view !== 'tool' || profiles.length) return
+    axios.get(`${API}/v1/rule-profiles`, { timeout: 15000 })
+      .then((response) => setProfiles(response.data))
+      .catch(() => setError('Could not load approved journal rule profiles. Check that the platform API is running.'))
+  }, [view, profiles.length])
+
   const handleFileSelect = async (f) => {
     setFile(f)
     if (!f) {
@@ -607,6 +635,21 @@ export default function App() {
       setUploadInfo(null)
       return
     }
+
+    if (!f.name.toLowerCase().endsWith('.docx')) {
+      setFile(null)
+      setUploadInfo(null)
+      setError('The verified local workflow accepts DOCX manuscripts only.')
+      return
+    }
+
+    setError('')
+    setUploadInfo({
+      filename: f.name,
+      file_type: 'docx',
+      size_kb: Math.round(f.size / 1024),
+    })
+    return;
 
     setUploading(true)
     try {
@@ -694,9 +737,16 @@ export default function App() {
 
   // ── Pre-check → POST /score/pre ────────────────────────────
   const handlePreCheck = async () => {
-    if (!docId || !journal) return
+    if (!file || !ruleSetId || !journal) {
+      setError('Choose a DOCX manuscript and an approved rule profile first.')
+      return
+    }
+    setError('')
     setView('pre-check')
-    setTrustScore(null)
+    setTrustScore({ rule_set_id: ruleSetId })
+    return
+
+    if (!docId || !journal) return
     try {
       // For full_custom, extract rules from guideline first
       let rules = customRules
@@ -730,8 +780,33 @@ export default function App() {
 
   // ── Format → POST /format (kick off, ProgressScreen handles polling) ──
   const handleFormat = async () => {
+    if (!file || !ruleSetId) {
+      setError('Choose a DOCX manuscript and an approved rule profile first.')
+      setView('tool')
+      return
+    }
     setView('loading')
     setError('')
+    try {
+      const profile = profiles.find((item) => item.rule_set_id === ruleSetId)
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('journal_profile_id', profile.profile_key)
+      formData.append('rule_set_id', profile.rule_set_id)
+      formData.append('article_type', 'research')
+      formData.append('submission_stage', 'initial')
+      const response = await axios.post(`${API}/v1/runs`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 30000,
+      })
+      setJobId(response.data.run_id)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setError(detail || err.message || 'Could not create the verified run.')
+      setView('error')
+    }
+    return
+
     try {
       const formData = new FormData()
       formData.append('doc_id', docId)
@@ -774,6 +849,31 @@ export default function App() {
 
   // Normalize backend response to match what components expect
   const normalizeResult = (data) => {
+    const checks = data.verification_report?.checks || []
+    return {
+      processing_time_seconds: 0,
+      download_url: data.formatted_object_key ? `/v1/runs/${data.run_id}/artifact` : null,
+      preview_url: null,
+      compliance_report: {
+        overall_score: data.compliance_score,
+        applied_transformations: checks.filter((check) => check.status === 'pass').map((check) => check.id.replaceAll('_', ' ')),
+        skipped_transformations: checks.filter((check) => check.status !== 'pass').map((check) => check.id.replaceAll('_', ' ')),
+        manual_action_required: [],
+      },
+      post_format_score: { total_score: data.compliance_score },
+      verified_compliance: {
+        verified_score: data.compliance_score,
+        verification_coverage: data.verification_coverage,
+        verified_sections: checks.filter((check) => check.status === 'pass').length,
+        total_sections: checks.length,
+        unverified_areas: checks.filter((check) => check.status !== 'pass').map((check) => check.id),
+      },
+      rule_set_id: data.rule_set_id,
+      rule_instructions: `Immutable rule snapshot: ${data.rule_snapshot_sha256}`,
+      document_structure: null,
+      interpretation_results: {},
+    }
+
     const report = data.compliance_report || {}
     if (data.changes_made && data.changes_made.length > 0) {
       report.changes_made = data.changes_made
@@ -859,8 +959,7 @@ export default function App() {
   }
 
   const isToolView = ['tool', 'pre-check', 'loading', 'success', 'error'].includes(view)
-  const canSubmit = !!docId && !!journal && !uploading && !extracting
-    && (selectedMode !== 'full_custom' || !!guidelineFile)
+  const canSubmit = !!file && !!ruleSetId && !!journal && !uploading
 
   return (
     <div className="app">
@@ -875,7 +974,7 @@ export default function App() {
           <div className="container">
             <div className="tool-header">
               <h2>Format Your Paper</h2>
-              <p>Upload your document, choose your target format, and let Gemini AI handle the rest.</p>
+              <p>Upload a DOCX, select an approved rule profile, and receive a verified artifact.</p>
             </div>
             <div className="tool-card">
 
@@ -971,7 +1070,7 @@ export default function App() {
                     {Icons.check} {uploadInfo.filename}
                   </span>
                   <span style={{ color: 'var(--text-secondary)' }}>
-                    {uploadInfo.word_count.toLocaleString()} words · {uploadInfo.file_type.toUpperCase()} · {uploadInfo.size_kb} KB
+                    {uploadInfo.file_type.toUpperCase()} · {uploadInfo.size_kb} KB · source is stored when the run starts
                   </span>
                 </div>
               )}
@@ -990,18 +1089,25 @@ export default function App() {
               {/* Step 2: Journal Selection */}
               <div className="step-box">
                 <label className="form-label" style={{ marginBottom: 12, display: 'block' }}>Select Journal Style</label>
-                <JournalSearch
-                  onSelect={(journalName, source, approvedRuleSetId = '') => {
-                    setJournal(journalName)
-                    setRuleSetId(approvedRuleSetId)
+                <select
+                  className="profile-select"
+                  value={ruleSetId}
+                  disabled={uploading || !profiles.length}
+                  onChange={(event) => {
+                    const profile = profiles.find((item) => item.rule_set_id === event.target.value)
+                    setRuleSetId(profile?.rule_set_id || '')
+                    setJournal(profile?.display_name || '')
                     setSelectedMode('standard')
                   }}
-                  selectedJournal={journal && journal !== 'Custom' ? journal : null}
-                  disabled={uploading}
-                />
+                >
+                  <option value="">{profiles.length ? 'Choose an approved profile' : 'Loading approved profiles…'}</option>
+                  {profiles.map((profile) => <option key={profile.rule_set_id} value={profile.rule_set_id}>{profile.display_name}</option>)}
+                </select>
+                {ruleSetId && <p className="profile-helper">This run is pinned to an immutable approved rule snapshot.</p>}
 
-                {/* Full Custom toggle — always visible below search */}
+              {/* Custom guidelines are intentionally gated until they pass discovery and approval. */}
                 <button
+                  disabled
                   onClick={() => {
                     setJournal('Custom')
                     setRuleSetId('')
@@ -1017,7 +1123,7 @@ export default function App() {
                   onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--text-secondary)'; e.currentTarget.style.color = 'var(--text)' }}
                   onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--bg-soft)'; e.currentTarget.style.color = 'var(--text-secondary)' }}
                 >
-                  Or upload your own guidelines PDF (Full Custom)
+                  Custom guidelines require review and approval (coming next)
                 </button>
               </div>
 
@@ -1038,10 +1144,10 @@ export default function App() {
                     </button>
                     <button
                       className={`yn-btn ${selectedMode === 'semi_custom' ? 'selected' : ''}`}
-                      onClick={() => setSelectedMode('semi_custom')}
+                      disabled
                       style={{ padding: '14px', textAlign: 'center' }}
                     >
-                      <div style={{ fontWeight: 700, marginBottom: 4, fontSize: '0.85rem' }}>Semi Custom</div>
+                      <div style={{ fontWeight: 700, marginBottom: 4, fontSize: '0.85rem' }}>Semi Custom (next)</div>
                       <div style={{ fontSize: '0.7rem', color: selectedMode === 'semi_custom' ? '#fff' : 'var(--text-secondary)' }}>
                         We fetch rules, you override specific fields
                       </div>
@@ -1108,7 +1214,7 @@ export default function App() {
                 </p>
               </div>
             ) : (
-              <PreCheckGauge trustScore={trustScore} onFormat={handleFormat} onBack={() => {
+              <RunReadiness journal={journal} ruleSetId={ruleSetId} onFormat={handleFormat} onBack={() => {
                 setTrustScore(null);
                 setView('tool');
               }} />

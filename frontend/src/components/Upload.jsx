@@ -44,7 +44,7 @@ export default function Upload({ file, setFile, journal, setJournal, journals, o
     const dropped = e.dataTransfer.files[0]
     if (!dropped) return
     const ext = dropped.name.split('.').pop().toLowerCase()
-    if (!['pdf','docx'].includes(ext)) {
+    if (ext !== 'docx') {
       setShake(true)
       setTimeout(() => setShake(false), 500)
       return
@@ -62,7 +62,7 @@ export default function Upload({ file, setFile, journal, setJournal, journals, o
       >
         <input
           type="file"
-          accept=".pdf,.docx"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={(e) => { const f = e.target.files[0]; if (f) setFile(f) }}
         />
         <div className={`upload-icon-wrap ${file ? 'uz-green' : 'uz-blue'}`}>
@@ -78,9 +78,9 @@ export default function Upload({ file, setFile, journal, setJournal, journals, o
             <h3>{dragging ? 'Release to upload' : 'Drop your paper here'}</h3>
             <p>Drag & drop, or click to browse your files</p>
             <div className="format-pills">
-              <span className="format-pill">PDF</span>
               <span className="format-pill">DOCX</span>
-              <span className="format-pill">Max 10 MB</span>
+              <span className="format-pill">Verified workflow</span>
+              <span className="format-pill">Max 10 MiB</span>
             </div>
           </>
         )}

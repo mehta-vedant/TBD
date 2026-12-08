@@ -34,6 +34,22 @@
   --font: 'Outfit', sans-serif;
 }
 
+.profile-select {
+  width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 11px 12px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.profile-helper { margin: 9px 0 0; color: var(--text-secondary); font-size: .78rem; }
+.run-readiness { text-align: center; padding: 18px 0 4px; }
+.readiness-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; color: var(--success); background: var(--success-bg); border-radius: 50%; margin-bottom: 14px; }
+.run-readiness h3 { margin-bottom: 8px; }.run-readiness p { max-width: 520px; margin: 0 auto; color: var(--text-secondary); line-height: 1.65; }
+.readiness-proof { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 22px auto; max-width: 520px; padding: 12px 14px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); text-align: left; }.readiness-proof span { color: var(--text-secondary); font-size: .78rem; font-weight: 700; }.readiness-proof code { overflow-wrap: anywhere; font-size: .76rem; }
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }
 

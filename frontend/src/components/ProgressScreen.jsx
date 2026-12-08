@@ -4,9 +4,9 @@ import axios from 'axios'
 const API = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'
 
 const STEPS = [
-  { label: 'Parsing & extracting structure', sublabel: 'Reading and analyzing your document' },
-  { label: 'Applying format rules',          sublabel: 'Fixing fonts, headings, citations' },
-  { label: 'Validating & generating',        sublabel: 'Checking compliance and writing DOCX' },
+  { label: 'Securing manuscript intake', sublabel: 'Recording a source hash and immutable rule snapshot' },
+  { label: 'Applying approved format rules', sublabel: 'Formatting supported document-level properties' },
+  { label: 'Verifying generated DOCX', sublabel: 'Reopening the artifact and measuring compliance' },
 ]
 
 // SVG icons for each step
@@ -147,6 +147,30 @@ export default function ProgressScreen({ jobId, journal, filename, onComplete, o
   const poll = useCallback(async () => {
     if (!jobId) return
     try {
+      {
+        const response = await axios.get(`${API}/v1/runs/${jobId}`)
+        const run = response.data
+        const progressByStatus = { created: 10, queued: 30, running: 65, verified: 100, failed: 100 }
+        const stepByStatus = { created: 0, queued: 0, running: 1, verified: 2, failed: 2 }
+        failCountRef.current = 0
+        setProgress(progressByStatus[run.status] ?? 10)
+        setStepIndex(stepByStatus[run.status] ?? 0)
+        setStepLabel(run.events?.at(-1)?.event_type?.replaceAll('_', ' ') || STEPS[0].label)
+
+        if (run.status === 'verified') {
+          setStatus('done')
+          setProgress(100)
+          setCompleted(true)
+          clearInterval(pollRef.current)
+          setTimeout(() => onComplete(run), 2200)
+        } else if (run.status === 'failed') {
+          setStatus('error')
+          clearInterval(pollRef.current)
+          onError('The worker could not verify this run. Inspect the run trace and try again.')
+        }
+        return
+      }
+
       const res = await axios.get(`${API}/format/status/${jobId}`)
       const data = res.data
       failCountRef.current = 0  // reset on success
