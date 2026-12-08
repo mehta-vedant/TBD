@@ -119,7 +119,7 @@ The local stack includes a Celery worker. A new run is durably recorded, queued,
 | `GET /v1/runs/{runId}` | Shows lifecycle events, output key, verification evidence, score, and coverage. |
 | `GET /v1/runs/{runId}/artifact` | Downloads the verified formatted DOCX when the run is complete. |
 
-The pilot formatter changes only observable document-level rules such as font, size, spacing, and margins. It does not rewrite manuscript text, citations, or claims. Those higher-risk operations remain behind the future reviewed agent-planning stage.
+The pilot formatter changes only observable document-level rules such as font, size, spacing, and margins. It does not rewrite manuscript text, citations, or claims. The reported score covers only checks that were actually measured; the coverage percentage and unmeasured-rule list prevent a partial pilot from being presented as full journal compliance. Those higher-risk operations remain behind the future reviewed agent-planning stage.
 
 To stop the local stack while preserving the local PostgreSQL volume:
 

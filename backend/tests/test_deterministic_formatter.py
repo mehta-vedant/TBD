@@ -33,6 +33,39 @@ class DeterministicFormatterTests(unittest.TestCase):
         self.assertEqual(report["compliance_score"], 100)
         self.assertEqual(report["coverage"], 100)
 
+    def test_marks_unimplemented_profile_requirements_as_partial_coverage(self):
+        document = Document()
+        document.add_paragraph("A manuscript with a citation (Author, 2026).")
+        stream = BytesIO()
+        document.save(stream)
+        rules = {
+            "document": {"font": "Times New Roman", "font_size": 12},
+            "citations": {"style": "author-date"},
+            "references": {"ordering": "alphabetical"},
+        }
+
+        formatted = format_docx(stream.getvalue(), rules)
+        report = verify_docx(formatted, rules)
+
+        self.assertEqual(report["compliance_score"], 100)
+        self.assertEqual(report["status"], "partial")
+        self.assertLess(report["coverage"], 100)
+        self.assertIn("citations.style", report["unmeasured_rule_paths"])
+        self.assertIn("references.ordering", report["unmeasured_rule_paths"])
+
+    def test_reports_failed_measured_rules_without_inflating_score(self):
+        document = Document()
+        document.add_paragraph("Unformatted text.")
+        stream = BytesIO()
+        document.save(stream)
+        rules = {"document": {"font": "Times New Roman", "font_size": 12}}
+
+        report = verify_docx(stream.getvalue(), rules)
+
+        self.assertEqual(report["coverage"], 100)
+        self.assertLess(report["compliance_score"], 100)
+        self.assertEqual(report["status"], "needs_review")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -622,11 +622,13 @@ export default function App() {
 
   // ── File upload → POST /upload ──────────────────────────────
   useEffect(() => {
-    if (view !== 'tool' || profiles.length) return
+    if (view !== 'tool' || profiles.length || serverStatus === 'unreachable') return
     axios.get(`${API}/v1/rule-profiles`, { timeout: 15000 })
       .then((response) => setProfiles(response.data))
-      .catch(() => setError('Could not load approved journal rule profiles. Check that the platform API is running.'))
-  }, [view, profiles.length])
+      // The connection banner already explains an offline local platform. Keep
+      // the form calm and retry automatically when the health check recovers.
+      .catch(() => {})
+  }, [view, profiles.length, serverStatus])
 
   const handleFileSelect = async (f) => {
     setFile(f)
@@ -866,7 +868,10 @@ export default function App() {
         verification_coverage: data.verification_coverage,
         verified_sections: checks.filter((check) => check.status === 'pass').length,
         total_sections: checks.length,
-        unverified_areas: checks.filter((check) => check.status !== 'pass').map((check) => check.id),
+        unverified_areas: [
+          ...checks.filter((check) => check.status !== 'pass').map((check) => check.id),
+          ...(data.verification_report?.unmeasured_rule_paths || []),
+        ],
       },
       rule_set_id: data.rule_set_id,
       rule_instructions: `Immutable rule snapshot: ${data.rule_snapshot_sha256}`,
@@ -1100,7 +1105,7 @@ export default function App() {
                     setSelectedMode('standard')
                   }}
                 >
-                  <option value="">{profiles.length ? 'Choose an approved profile' : 'Loading approved profiles…'}</option>
+                  <option value="">{profiles.length ? 'Choose an approved profile' : serverStatus === 'unreachable' ? 'Start the local platform to load profiles' : 'Loading approved profiles…'}</option>
                   {profiles.map((profile) => <option key={profile.rule_set_id} value={profile.rule_set_id}>{profile.display_name}</option>)}
                 </select>
                 {ruleSetId && <p className="profile-helper">This run is pinned to an immutable approved rule snapshot.</p>}
