@@ -20,6 +20,16 @@ class LocalArtifactStore:
         os.replace(temporary, target)
         return object_key
 
+    def write_formatted_document(self, *, run_id: str, content: bytes) -> str:
+        """Atomically retain the worker-produced DOCX as a separate artifact."""
+        object_key = f"outputs/{run_id}/formatted.docx"
+        target = self._resolve_key(object_key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_suffix(".partial")
+        temporary.write_bytes(content)
+        os.replace(temporary, target)
+        return object_key
+
     def read(self, object_key: str) -> bytes:
         return self._resolve_key(object_key).read_bytes()
 

@@ -110,6 +110,16 @@ docker compose up --build --wait
 
 Open `http://localhost:8000/docs` to exercise the API, or use `POST /v1/runs` with a `.docx` file and these form fields: `journal_profile_id`, `rule_set_id`, `article_type`, and `submission_stage`.
 
+The local stack includes a Celery worker. A new run is durably recorded, queued, formatted using the approved immutable rule profile, reopened for deterministic verification, and exposed through:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /v1/rule-profiles` | Lists approved profiles eligible for formatting. |
+| `GET /v1/runs/{runId}` | Shows lifecycle events, output key, verification evidence, score, and coverage. |
+| `GET /v1/runs/{runId}/artifact` | Downloads the verified formatted DOCX when the run is complete. |
+
+The pilot formatter changes only observable document-level rules such as font, size, spacing, and margins. It does not rewrite manuscript text, citations, or claims. Those higher-risk operations remain behind the future reviewed agent-planning stage.
+
 To stop the local stack while preserving the local PostgreSQL volume:
 
 ```bash

@@ -1,9 +1,11 @@
 """Create immutable manuscript-preparation runs."""
 
 import hashlib
+from collections.abc import Callable
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import Response
 
 from domain.docx_validation import InvalidDocxError, validate_docx_bytes
 from persistence.run_repository import RunRepository
@@ -13,7 +15,12 @@ from storage.local_artifact_store import LocalArtifactStore
 MAX_DOCX_BYTES = 10 * 1024 * 1024
 
 
-def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifactStore) -> APIRouter:
+def create_runs_router(
+    repository: RunRepository,
+    *,
+    artifact_store: LocalArtifactStore,
+    dispatch_run: Callable[[str], object] | None = None,
+) -> APIRouter:
     """Build the run API with its persistence dependency supplied by the application."""
     router = APIRouter(prefix="/v1", tags=["runs"])
 
@@ -29,6 +36,10 @@ def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifa
             "article_type": run.article_type,
             "submission_stage": run.submission_stage,
             "rule_snapshot_sha256": run.rule_snapshot_sha256,
+            "formatted_object_key": run.formatted_object_key,
+            "verification_report": run.verification_report,
+            "compliance_score": run.compliance_score,
+            "verification_coverage": run.verification_coverage,
         }
         if include_events:
             payload["events"] = [
@@ -113,6 +124,14 @@ def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifa
         except Exception:
             artifact_store.delete(source_object_key)
             raise
+        if dispatch_run is not None:
+            run = repository.transition(
+                run_id=run.run_id,
+                target_status="queued",
+                stage="dispatch",
+                event_type="run_queued",
+            )
+            dispatch_run(run.run_id)
         return serialize_run(run)
 
     @router.get("/runs/{run_id}")
@@ -121,5 +140,20 @@ def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifa
         if run is None:
             raise HTTPException(status_code=404, detail="Run not found.")
         return serialize_run(run, include_events=True)
+
+    @router.get("/runs/{run_id}/artifact")
+    def download_formatted_document(run_id: str) -> Response:
+        run = repository.get_run(run_id)
+        if run is None or run.formatted_object_key is None:
+            raise HTTPException(status_code=404, detail="A formatted artifact is not available for this run.")
+        try:
+            content = artifact_store.read(run.formatted_object_key)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="The formatted artifact is unavailable.") from exc
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{run_id}-formatted.docx"'},
+        )
 
     return router

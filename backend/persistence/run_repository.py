@@ -125,6 +125,39 @@ class RunRepository:
             )
         return run
 
+    def complete_verification(
+        self,
+        *,
+        run_id: str,
+        formatted_object_key: str,
+        verification_report: dict,
+        compliance_score: int,
+        verification_coverage: int,
+    ) -> RunRecord:
+        """Record output evidence and atomically advance a running run to verified."""
+        with self._session_factory.begin() as session:
+            run = session.get(RunRecord, run_id)
+            if run is None:
+                raise KeyError(f"Run '{run_id}' does not exist.")
+            next_status = validate_transition(RunStatus(run.status), RunStatus.VERIFIED)
+            run.formatted_object_key = formatted_object_key
+            run.verification_report = verification_report
+            run.compliance_score = compliance_score
+            run.verification_coverage = verification_coverage
+            run.status = next_status.value
+            previous_sequence = session.scalar(
+                select(func.max(StageEventRecord.sequence)).where(StageEventRecord.run_id == run_id)
+            )
+            session.add(
+                StageEventRecord(
+                    run_id=run_id,
+                    sequence=(previous_sequence or 0) + 1,
+                    stage="verification",
+                    event_type="artifact_verified",
+                )
+            )
+        return run
+
     def list_events(self, run_id: str) -> list[StageEventRecord]:
         with self._session_factory() as session:
             return list(

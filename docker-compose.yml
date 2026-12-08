@@ -34,8 +34,30 @@ services:
       AUTO_CREATE_SCHEMA: "false"
       ARTIFACT_STORAGE_DIR: /var/lib/agent-paperpal/artifacts
       CORS_ORIGINS: http://localhost:5173
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
     ports:
       - "8000:8000"
+    volumes:
+      - api_artifacts:/var/lib/agent-paperpal/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.core
+    command: ["celery", "-A", "worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_paperpal:${POSTGRES_PASSWORD:-local-dev-password}@postgres:5432/agent_paperpal
+      ARTIFACT_STORAGE_DIR: /var/lib/agent-paperpal/artifacts
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
     volumes:
       - api_artifacts:/var/lib/agent-paperpal/artifacts
     depends_on:

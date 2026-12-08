@@ -2,6 +2,7 @@
 
 import os
 from contextlib import asynccontextmanager
+from collections.abc import Callable
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,6 +28,7 @@ def create_app(
     database_url: str | None = None,
     auto_create_schema: bool | None = None,
     artifact_storage_dir: str | None = None,
+    dispatch_run: Callable[[str], object] | None = None,
 ) -> FastAPI:
     """Create the v1 API without importing the legacy in-process pipeline."""
     configured_database_url = database_url or os.getenv(
@@ -64,7 +66,13 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.run_repository = RunRepository(session_factory)
-    app.include_router(create_runs_router(app.state.run_repository, artifact_store=artifact_store))
+    app.include_router(
+        create_runs_router(
+            app.state.run_repository,
+            artifact_store=artifact_store,
+            dispatch_run=dispatch_run,
+        )
+    )
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
@@ -73,4 +81,10 @@ def create_app(
     return app
 
 
-app = create_app()
+def _dispatch_to_worker(run_id: str) -> object:
+    from worker import process_run
+
+    return process_run.delay(run_id)
+
+
+app = create_app(dispatch_run=_dispatch_to_worker)
