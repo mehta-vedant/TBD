@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react'
 
 export default function ComplianceScore({ report }) {
-  if (!report) return null
-  const { overall_score, breakdown } = report
   const [animate, setAnimate] = useState(false)
 
   // Trigger bar width after mount so CSS transition fires properly
@@ -11,7 +9,9 @@ export default function ComplianceScore({ report }) {
     return () => clearTimeout(t)
   }, [])
 
-  const colorClass = (s) => s >= 80 ? 'g-green' : s >= 60 ? 'g-orange' : 'g-red'
+  if (!report) return null
+  const { overall_score, breakdown } = report
+
   const barClass   = (s) => s >= 80 ? 'b-green' : s >= 60 ? 'b-orange' : 'b-red'
   const colorHex   = (s) => s >= 80 ? 'var(--success)' : s >= 60 ? 'var(--orange)' : 'var(--error)'
 
@@ -20,10 +20,6 @@ export default function ComplianceScore({ report }) {
     : overall_score >= 60
     ? 'Good standing, but a few issues need attention.'
     : 'Significant formatting issues were detected.'
-
-  // SVG gauge: circumference of r=51 circle is ~320
-  const CIRC = 320
-  const offset = CIRC - (CIRC * overall_score) / 100
 
   return (
     <div className="result-card horizontal-score-card">

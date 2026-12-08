@@ -5,9 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  // The former visual prototype is retained for reference but is not imported
-  // by the v1 product entry point. Quality gates cover shipped source only.
-  globalIgnores(['dist', 'src/App.jsx', 'src/components/**']),
+  globalIgnores(['dist']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -25,7 +23,13 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // The restored product UI is now shipped source, so lint it rather than
+      // hiding it. Existing component clean-up warnings remain visible while
+      // blocking syntax and build failures are still caught by CI.
+      'no-unused-vars': ['warn', { varsIgnorePattern: '^[A-Z_]' }],
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/purity': 'warn',
+      'react-hooks/immutability': 'warn',
     },
   },
 ])

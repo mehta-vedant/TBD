@@ -1,11 +1,16 @@
-import { useState, useEffect, useRef } from 'react'
+import { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import axios from 'axios'
 import Upload from './components/Upload'
-import ProgressScreen from './components/ProgressScreen'
-import ResultsScreen from './components/ResultsScreen'
-import SemiCustomPanel from './components/SemiCustomPanel'
-import GuidelinesUpload from './components/GuidelinesUpload'
-import JournalSearch from './components/JournalSearch'
+
+const ProgressScreen = lazy(() => import('./components/ProgressScreen'))
+const ResultsScreen = lazy(() => import('./components/ResultsScreen'))
+const SemiCustomPanel = lazy(() => import('./components/SemiCustomPanel'))
+const GuidelinesUpload = lazy(() => import('./components/GuidelinesUpload'))
+const JournalSearch = lazy(() => import('./components/JournalSearch'))
+
+function DeferredPanel({ children }) {
+  return <Suspense fallback={<p className="profile-helper">Loading workspace…</p>}>{children}</Suspense>
+}
 
 // Prevent browser from restoring scroll position on refresh
 if (typeof window !== 'undefined') {
@@ -116,7 +121,7 @@ function useVisible(threshold = 0.15) {
     const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setVis(true); obs.disconnect() } }, { threshold })
     if (ref.current) obs.observe(ref.current)
     return () => obs.disconnect()
-  }, [])
+  }, [threshold])
   return [ref, vis]
 }
 
@@ -167,7 +172,6 @@ function PreCheckGauge({ trustScore, onFormat, onBack }) {
 
   // Count-up animation
   useEffect(() => {
-    setAnimatedScore(0)
     const duration = 1200
     const start = performance.now()
     const animate = (now) => {
@@ -178,7 +182,11 @@ function PreCheckGauge({ trustScore, onFormat, onBack }) {
       setAnimatedScore(Math.round(eased * score))
       if (progress < 1) requestAnimationFrame(animate)
     }
-    requestAnimationFrame(animate)
+    const frame = requestAnimationFrame(() => {
+      setAnimatedScore(0)
+      requestAnimationFrame(animate)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [score])
 
   // SVG circle math
@@ -300,7 +308,7 @@ function RunReadiness({ journal, ruleSetId, onFormat, onBack }) {
 }
 
 function Shutter({ onDone }) {
-  useEffect(() => { const t = setTimeout(onDone, 1100); return () => clearTimeout(t) }, [])
+  useEffect(() => { const t = setTimeout(onDone, 1100); return () => clearTimeout(t) }, [onDone])
   return (
     <div className="shutter-wrap">
       <div className="shutter-panel left" />
@@ -556,7 +564,6 @@ export default function App() {
   const [error, setError] = useState('')
   const [trustScore, setTrustScore] = useState(null)
   const [downloading, setDownloading] = useState(false)
-  const [dlType, setDlType] = useState('doc')
 
   // ── Server wake-up (Render free tier cold-start) ─────────────
   // 'idle' = not checked, 'waking' = pinging, 'awake' = ready, 'unreachable' = failed
@@ -620,7 +627,7 @@ export default function App() {
       wakeServer()
     }
     return () => { if (wakeTimerRef.current) clearInterval(wakeTimerRef.current) }
-  }, [view])
+  }, [view, serverStatus])
 
   // ── File upload → POST /upload ──────────────────────────────
   useEffect(() => {
@@ -926,7 +933,7 @@ export default function App() {
 
   const handleDownload = async (type = 'doc') => {
     if (!result?.download_url) return
-    setDownloading(true); setDlType(type)
+    setDownloading(true)
     try {
       const url = `${API}${result.download_url}${type === 'pdf' ? '?format=pdf' : ''}`
       const res = await axios.get(url, { responseType: 'blob' })
@@ -946,7 +953,7 @@ export default function App() {
   // Download the edited version — sends HTML to backend for proper DOCX rebuild
   const handleDownloadEdited = async (editedHtml, type = 'doc') => {
     if (!editedHtml) return
-    setDownloading(true); setDlType(type)
+    setDownloading(true)
     try {
       // Extract the original filepath from download_url (e.g. "/download/run_xxx/formatted.docx" → "run_xxx/formatted.docx")
       const originalFilepath = result?.download_url?.replace('/download/', '') || ''
@@ -984,7 +991,6 @@ export default function App() {
     } else setView(target)
   }
 
-  const isToolView = ['tool', 'pre-check', 'loading', 'success', 'error'].includes(view)
   const canSubmit = apiMode === 'legacy'
     ? !!docId && !!journal && !uploading && !extracting && (selectedMode !== 'full_custom' || !!guidelineFile)
     : !!file && !!ruleSetId && !!journal && !uploading
@@ -1118,7 +1124,7 @@ export default function App() {
               <div className="step-box">
                 <label className="form-label" style={{ marginBottom: 12, display: 'block' }}>Select Journal Style</label>
                 {apiMode === 'legacy' ? (
-                  <JournalSearch
+                  <DeferredPanel><JournalSearch
                     onSelect={(journalName, source, approvedRuleSetId = '') => {
                       setJournal(journalName)
                       setRuleSetId(approvedRuleSetId)
@@ -1126,7 +1132,7 @@ export default function App() {
                     }}
                     selectedJournal={journal && journal !== 'Custom' ? journal : null}
                     disabled={uploading}
-                  />
+                  /></DeferredPanel>
                 ) : <>
                 <select
                   className="profile-select"
@@ -1197,11 +1203,11 @@ export default function App() {
 
                   {selectedMode === 'semi_custom' && (
                     <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px dashed var(--bg-soft)' }}>
-                      <SemiCustomPanel
+                      <DeferredPanel><SemiCustomPanel
                         journal={journal}
                         overrides={overrides}
                         onChange={setOverrides}
-                      />
+                      /></DeferredPanel>
                     </div>
                   )}
                 </div>
@@ -1211,12 +1217,12 @@ export default function App() {
               {journal === 'Custom' && (
                 <div className="step-box animate-in">
                   <label className="form-label" style={{ marginBottom: 12, display: 'block' }}>Upload Journal Guidelines (PDF)</label>
-                  <GuidelinesUpload
+                  <DeferredPanel><GuidelinesUpload
                     file={guidelineFile}
                     setFile={setGuidelineFile}
                     extracting={extracting}
                     onExtract={handleFormat}
-                  />
+                  /></DeferredPanel>
                 </div>
               )}
 
@@ -1269,27 +1275,26 @@ export default function App() {
 
       {/* ── LOADING: Pipeline Progress ── */}
       {view === 'loading' && jobId && (
-        <ProgressScreen
+        <DeferredPanel><ProgressScreen
           jobId={jobId}
           journal={journal}
           filename={uploadInfo?.filename}
           apiMode={apiMode}
           onComplete={handlePipelineComplete}
           onError={handlePipelineError}
-        />
+        /></DeferredPanel>
       )}
 
       {/* ── SUCCESS: Results ── */}
       {view === 'success' && result && (
-        <ResultsScreen
+        <DeferredPanel><ResultsScreen
           result={result}
           trustScore={trustScore}
           onDownload={handleDownload}
           onDownloadEdited={handleDownloadEdited}
           downloading={downloading}
-          dlType={dlType}
           onReset={resetToTool}
-        />
+        /></DeferredPanel>
       )}
 
       {/* ── ERROR ── */}

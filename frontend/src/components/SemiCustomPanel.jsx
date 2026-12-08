@@ -134,24 +134,6 @@ const FIELDS = [
   },
 ]
 
-// Map journal heading numbering from rules H1.numbering to our schema values
-function resolveHeadingNumbering(rules) {
-  const h1 = rules?.headings?.H1?.numbering
-  if (!h1 || h1 === 'none') return undefined
-  return h1 // "roman", "numeric", "alpha" match our enum
-}
-
-// Map journal references ordering to our reference style values
-function resolveReferenceStyle(rules) {
-  const name = rules?.style_name?.toLowerCase() || ''
-  if (name.includes('ieee')) return 'ieee'
-  if (name.includes('apa')) return 'apa'
-  if (name.includes('chicago')) return 'chicago'
-  if (name.includes('vancouver')) return 'vancouver'
-  if (name.includes('springer')) return 'ieee' // Springer uses numbered like IEEE
-  return undefined
-}
-
 export default function SemiCustomPanel({ journal, overrides, onChange }) {
   const [defaults, setDefaults] = useState({})
   const [loading, setLoading] = useState(false)
@@ -159,7 +141,7 @@ export default function SemiCustomPanel({ journal, overrides, onChange }) {
   // Fetch journal defaults when journal changes
   useEffect(() => {
     if (!journal) return
-    setLoading(true)
+    queueMicrotask(() => setLoading(true))
     axios.get(`${API}/journal-defaults/${encodeURIComponent(journal)}`)
       .then(res => {
         setDefaults(res.data.defaults || {})

@@ -34,7 +34,7 @@ const ArrowIcon = () => (
   </svg>
 )
 
-export default function Upload({ file, setFile, journal, setJournal, journals, onSubmit }) {
+export default function Upload({ file, setFile }) {
   const [dragging, setDragging] = useState(false)
   const [shake,    setShake]    = useState(false)
 

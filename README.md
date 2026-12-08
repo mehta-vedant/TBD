@@ -1,161 +1,96 @@
-# Thesis-Ready: Journal Format Intelligence
+# Agent PaperPal
 
-Thesis-Ready helps a student turn a draft research paper into a journal-aware, submission-ready document. It checks the manuscript, applies a selected journal's formatting rules, generates a DOCX file, and verifies the result after generation.
+Agent PaperPal is a manuscript-preparation project for researchers who need to adapt a DOCX manuscript to a supported academic style and review evidence about the resulting file. It combines an existing AI-assisted workflow with a newer durable, verification-first platform core.
 
-## The problem it solves
+It is a strong local demonstration and an evolving product foundation—not a claim that a document is fully compliant with every publisher requirement. The verifier reports what it actually measured and explicitly lists the rules it did not measure.
 
-Preparing a paper for a journal is repetitive and easy to get wrong. Authors must interpret journal requirements, reformat a document, check references and required sections, then verify that the exported file still follows the rules.
+## What users can do today
 
-This project makes that workflow visible and repeatable. It keeps AI where interpretation helps and uses deterministic checks where a result must be measured consistently.
+- Choose one of five maintained built-in profiles: **APA 7th Edition, IEEE, Vancouver, Springer, or Chicago 17th Edition**.
+- Upload a manuscript, run the legacy AI-assisted preparation flow, inspect its progress and download its generated artifact when the configured AI service is available.
+- Run the local v1 workflow for a `.docx` manuscript: create an immutable run, keep an approved rule snapshot and source hash, process it with a Celery worker, and download the reopened, verified DOCX.
+- Inspect a bounded reviewer queue, ordered lifecycle events, measured checks, coverage, and unmeasured rule paths through the v1 API.
 
-## What happens when a user submits a paper
+## Two compatible execution paths
 
-1. The user uploads a document and chooses a journal.
-2. The backend extracts the document's text and structure.
-3. Three focused AI stages analyze the paper:
-   - **Parse** identifies sections, references, and useful document context.
-   - **Transform** proposes journal-aware content and structure changes.
-   - **Validate** checks the transformed result against the rule set.
-4. Deterministic validators measure things such as headings, references, word limits, fonts, and spacing.
-5. The application creates a DOCX file.
-6. A post-generation verifier reopens the DOCX, checks key formatting facts, and can make one bounded repair for safe font normalization.
-7. The user receives the file, a score, the verification coverage, and any remaining issues.
+The repository deliberately preserves two paths while the project moves from a hackathon prototype to an auditable platform.
 
-## Current architecture
+| Path | Where it runs | What it does | Important boundary |
+| --- | --- | --- | --- |
+| Legacy AI workflow | Current Render deployment | FastAPI routes drive the existing CrewAI/Gemini Parse, Transform, and Validate flow, journal discovery/review, scoring, formatting, and download. | Its job state and storage are legacy/in-process concerns; it is not the durable v1 system. |
+| v1 platform core | Local Docker Compose stack | FastAPI, PostgreSQL, Redis, Celery, immutable approved profiles, artifact storage, deterministic formatting, and post-output verification. | The pilot safely normalizes document-level rules only; it does not rewrite manuscript text or prove complete journal compliance. |
 
-| Layer | Responsibility |
-| --- | --- |
-| React + Vite frontend | Uploads papers, lets users choose or discover journals, shows results and download links. |
-| FastAPI backend | Owns API routes, jobs, validation, document generation, and responses. |
-| CrewAI + Gemini | Runs the Parse, Transform, and Validate reasoning stages. |
-| Rule engine | Loads built-in rules or approved journal-specific rule sets. |
-| PostgreSQL | Stores application data where relational consistency and queryability matter. |
-| DOCX tools | Extract document structure, generate the formatted file, and verify it afterward. |
+The React frontend detects the API contract at runtime. It uses `/v1/rule-profiles` when a v1 service is available and otherwise falls back to the deployed legacy API, so the five-style selector remains usable on the public site.
 
-## Journal rules: trusted and explainable
+## Architecture
 
-Built-in journals use maintained rule profiles. For a new journal, the project follows a safer discovery workflow:
+```mermaid
+flowchart LR
+    UI[React + Vite frontend] --> Detect{API capability check}
+    Detect -->|v1 available| V1[FastAPI v1]
+    Detect -->|legacy API| Legacy[Legacy FastAPI + CrewAI]
+    V1 --> PG[(PostgreSQL)]
+    V1 --> Redis[(Redis)]
+    Redis --> Worker[Celery worker]
+    Worker --> Artifacts[Local artifact volume]
+    Worker --> Verify[Reopen and verify DOCX]
+    Legacy --> Gemini[Gemini through CrewAI]
+    Legacy --> LegacyRules[Legacy rule and document tools]
+```
 
-1. Search for candidate journal guideline pages.
-2. Rank sources, preferring official journal or publisher domains.
-3. Extract a draft rule set with supporting evidence.
-4. Let the user review and choose a source.
-5. Save rules only after explicit approval.
+Read the detailed documents before presenting or deploying the project:
 
-The formatter uses the approved version, identified by a rule-set ID. This avoids silently treating an unreviewed web page as authoritative guidance.
+- [Product scope and feature status](docs/PRODUCT.md)
+- [Architecture and API contracts](docs/ARCHITECTURE.md)
+- [Verification semantics and limitations](docs/VERIFICATION.md)
+- [Local development and deployment guide](docs/DEVELOPMENT_AND_DEPLOYMENT.md)
+- [Interview notes](docs/INTERVIEW_NOTES.md)
 
-## Important API routes
+## Local demo: v1 platform core
 
-An API route is a backend URL that the frontend calls to request work or retrieve data.
+Prerequisites: Docker Desktop using Linux containers and an available host port `8000` (plus `5432` and `6379` if you expose the included database and Redis ports).
 
-| Route | What it does |
-| --- | --- |
-| `GET /journals` | Returns available built-in journals. |
-| `POST /v1/runs` | Creates an immutable, DOCX-only preparation run with a journal rule-set revision and source hash. |
-| `POST /journals/discover` | Finds evidence-backed candidates for an unfamiliar journal. |
-| `POST /journals/discover/{draftId}/select-source` | Selects the source to review. |
-| `POST /journals/discover/{draftId}/approve` | Creates an approved, versioned rule set. |
-| `POST /score/pre` | Scores an uploaded manuscript before formatting. |
-| `POST /format` | Starts the full formatting and verification workflow. |
-| `GET /jobs/{jobId}` | Returns job progress and final results. |
-
-## Why this is agentic, and where it remains deterministic
-
-The project is not a free-running autonomous system. It is a bounded agentic workflow:
-
-- AI agents interpret unstructured papers and guideline text.
-- Tools retrieve rules, extract document facts, create files, and run checks.
-- Approval gates prevent discovered rules from becoming active automatically.
-- Deterministic validators calculate measurable compliance.
-- Post-generation verification checks the actual output file, rather than trusting the generation step.
-
-That balance is deliberate. Formatting and submission readiness need predictable, auditable results; interpretation benefits from language models.
-
-## How to explain it in an interview
-
-> I built a journal-formatting system that combines AI reasoning with deterministic verification. A user uploads a paper, selects or discovers a journal, and the backend runs Parse, Transform, and Validate stages. The system then generates a DOCX and reopens it to verify the real output. For unknown journals, it discovers possible guideline sources but requires human approval before those rules can affect a submission. I designed it this way because an LLM is useful for understanding unstructured documents, while formatting compliance needs repeatable checks and traceability.
-
-### Strong follow-up answers
-
-**Why Next.js or React on the frontend?**
-
-React provides a component-based interface for upload, journal discovery, progress, and results. This repository currently uses Vite with React; Next.js would be a good evolution if server-side rendering, integrated route handlers, or a single full-stack deployment model became valuable.
-
-**Why FastAPI?**
-
-FastAPI makes it straightforward to define typed HTTP endpoints, validate request data, and expose automatic API documentation. It fits a Python workflow that already needs AI, document-processing, and database libraries.
-
-**Why PostgreSQL instead of MongoDB?**
-
-The core data has relationships: users, documents, formatting jobs, rule-set versions, approvals, and audit events. PostgreSQL gives transactions, constraints, joins, and reliable reporting. MongoDB could suit raw or rapidly changing extracted document data, but it would need careful application-level controls for these relationships and approval history.
-
-**How would you improve it?**
-
-- Move long-running formatting work from in-process background tasks to a durable queue such as Celery, RQ, or a managed job service.
-- Store uploaded files in object storage and retain immutable job artifacts.
-- Add authentication, tenant isolation, and role-based approval for organization use.
-- Add citation-aware validation and journal-specific test fixtures.
-- Track evaluator metrics: extraction accuracy, rule coverage, repair success rate, and false-positive validation findings.
-- Add source freshness checks and scheduled re-review for approved journal rules.
-
-## Run locally
-
-### Platform core (recommended first demo)
-
-The new v1 platform core is deliberately separate from the legacy CrewAI process. It starts a FastAPI API, PostgreSQL, and Redis with no AI key required, so the durable intake workflow can be demonstrated and tested independently.
-
-```bash
+```powershell
 docker compose up --build --wait
 ```
 
-Open `http://localhost:8000/docs` to exercise the API, or use `POST /v1/runs` with a `.docx` file and these form fields: `journal_profile_id`, `rule_set_id`, `article_type`, and `submission_stage`.
+Then open `http://localhost:8000/docs`, or start the frontend in a second terminal:
 
-The local stack includes a Celery worker. A new run is durably recorded, queued, formatted using the approved immutable rule profile, reopened for deterministic verification, and exposed through:
-
-| Route | Purpose |
-| --- | --- |
-| `GET /v1/rule-profiles` | Lists approved profiles eligible for formatting. |
-| `GET /v1/runs` | Lists a bounded reviewer queue; accepts optional `status` and `limit` filters. |
-| `GET /v1/runs/{runId}` | Shows lifecycle events, output key, verification evidence, score, and coverage. |
-| `GET /v1/runs/{runId}/artifact` | Downloads the verified formatted DOCX when the run is complete. |
-
-The v1 platform seeds five approved profiles—APA 7th Edition, IEEE, Vancouver, Springer, and Chicago 17th Edition. The pilot formatter changes only observable document-level rules such as font, size, spacing, and margins. It does not rewrite manuscript text, citations, or claims. The reported score covers only checks that were actually measured; the coverage percentage and unmeasured-rule list prevent a partial pilot from being presented as full journal compliance. Those higher-risk operations remain behind the future reviewed agent-planning stage.
-
-To stop the local stack while preserving the local PostgreSQL volume:
-
-```bash
-docker compose down
-```
-
-`docker compose down -v` also removes the local database volume. Use it only when you intentionally want a clean local environment.
-
-### Backend
-
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload
-```
-
-### Frontend
-
-```bash
+```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-The reviewer interface is served at `http://localhost:5173` and calls the v1 API at
-`http://localhost:8000` by default. To point it at another API, copy
-`frontend/.env.example` to `frontend/.env.local` and set `VITE_BACKEND_URL` before
-starting Vite.
+By default, the frontend calls `http://localhost:8000`. Set `VITE_BACKEND_URL` in `frontend/.env.local` to use another API. Stop the local demo without deleting its database using:
 
-Configure the required database and AI environment variables before starting the backend. See the source configuration and backend requirements for the exact variables used by your setup.
+```powershell
+docker compose down
+```
 
-## Learn the project end to end
+`docker compose down -v` deletes local Docker volumes and is only appropriate when a clean reset is intentional.
 
-The [explanation guide](explanation/index.html) contains focused pages for the project tour, system design, technology choices, interview preparation, and API routes.
+## v1 API at a glance
 
-## Current limitations
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Health status for the v1 core. |
+| `GET /v1/rule-profiles` | Lists approved built-in profiles and their rule hashes. |
+| `POST /v1/runs` | Creates a DOCX-only run with a source hash and approved rule snapshot. |
+| `GET /v1/runs` | Lists a bounded reviewer queue. |
+| `GET /v1/runs/{run_id}` | Returns lifecycle events and verification evidence. |
+| `GET /v1/runs/{run_id}/artifact` | Downloads the verified output once available. |
 
-Journal-rule discovery is intentionally review-first, not autonomous publishing guidance. The strongest next production steps are a durable job queue, persistent audit storage, authenticated approvals, and a broader automated evaluation suite.
+## Verification promise
+
+The v1 formatter adjusts only the document-level fields it can safely observe: body font, font size, line spacing, and page margins. After saving, it reopens the DOCX and independently measures those facts. Its `compliance_score` is a score over measured checks only; `verification_coverage` is the portion of all profile requirements that were measured; and `unmeasured_rule_paths` makes the remaining gap visible.
+
+That design means a 100 score with partial coverage is not presented as complete journal compliance. Citation conversion, factual claim checking, publisher-specific templates, and autonomous publishing decisions remain outside the v1 pilot.
+
+## Development status
+
+The current public frontend can use the existing legacy Render API. Deploying v1 as a public production service requires a managed PostgreSQL database, Redis-compatible broker, a separate worker process, migration execution, durable object storage, authentication/tenant boundaries, and production secrets. The repository supplies a local Compose reference implementation, not an accidental one-click production deployment.
+
+## License and team context
+
+This repository originated as a five-member hackathon project. Any presentation should describe work at the team level unless the individual contribution is known and can be stated precisely.

@@ -47,7 +47,6 @@ function ScoreGauge({ score, label, size = 140 }) {
   const [animated, setAnimated] = useState(0)
 
   useEffect(() => {
-    setAnimated(0)
     const duration = 1000
     const start = performance.now()
     const animate = (now) => {
@@ -57,7 +56,11 @@ function ScoreGauge({ score, label, size = 140 }) {
       setAnimated(Math.round(eased * score))
       if (progress < 1) requestAnimationFrame(animate)
     }
-    requestAnimationFrame(animate)
+    const frame = requestAnimationFrame(() => {
+      setAnimated(0)
+      requestAnimationFrame(animate)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [score])
 
   const radius = size * 0.38
@@ -105,23 +108,9 @@ function ReportList({ items, emptyMsg, colorClass }) {
 }
 
 // ── Download Dropdown ────────────────────────────────────────
-function DownloadDropdown({ onDownload, downloading, dlType }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-
-  useEffect(() => {
-    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  const handlePick = (type) => {
-    setOpen(false)
-    onDownload(type)
-  }
-
+function DownloadDropdown({ onDownload, downloading }) {
   return (
-    <div className="rs-dl-dropdown" ref={ref}>
+    <div className="rs-dl-dropdown">
       <button className="rs-dl-btn rs-dl-docx" onClick={() => onDownload('doc')} disabled={downloading}>
         <IconDownload />
         {downloading ? 'Downloading DOCX...' : 'Download DOCX'}
@@ -131,7 +120,7 @@ function DownloadDropdown({ onDownload, downloading, dlType }) {
 }
 
 // ── Main Results Screen ──────────────────────────────────────
-export default function ResultsScreen({ result, trustScore, onDownload, onDownloadEdited, downloading, dlType, onReset }) {
+export default function ResultsScreen({ result, trustScore, onDownload, onDownloadEdited, downloading, onReset }) {
   const [reportTab, setReportTab] = useState('done')
   const [mobileTab, setMobileTab] = useState('score') // mobile: 'preview' | 'score'
   const [editing, setEditing] = useState(false)
@@ -220,9 +209,9 @@ export default function ResultsScreen({ result, trustScore, onDownload, onDownlo
             </button>
           )}
           {hasEdits ? (
-            <DownloadDropdown onDownload={handleDownloadEdited} downloading={downloading} dlType={dlType} />
+            <DownloadDropdown onDownload={handleDownloadEdited} downloading={downloading} />
           ) : (
-            <DownloadDropdown onDownload={onDownload} downloading={downloading} dlType={dlType} />
+            <DownloadDropdown onDownload={onDownload} downloading={downloading} />
           )}
         </div>
       </div>
@@ -417,7 +406,7 @@ export default function ResultsScreen({ result, trustScore, onDownload, onDownlo
 
             {/* Download buttons
             <div className="rs-score-actions">
-              <DownloadDropdown onDownload={onDownload} downloading={downloading} dlType={dlType} />
+              <DownloadDropdown onDownload={onDownload} downloading={downloading} />
             </div> */}
           </div>
         </div>

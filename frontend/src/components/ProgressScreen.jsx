@@ -121,23 +121,21 @@ function Confetti() {
 }
 
 export default function ProgressScreen({ jobId, journal, filename, apiMode, onComplete, onError }) {
-  const [status, setStatus] = useState('processing')
   const [progress, setProgress] = useState(0)
   const [stepIndex, setStepIndex] = useState(0)
-  const [stepLabel, setStepLabel] = useState(STEPS[0].label)
   const [elapsed, setElapsed] = useState(0)
   const [completed, setCompleted] = useState(false)
   const pollRef = useRef(null)
   const failCountRef = useRef(0)
-  const startRef = useRef(Date.now())
+  const [startedAt] = useState(() => Date.now())
 
   // Elapsed timer
   useEffect(() => {
     const timer = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startRef.current) / 1000))
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000))
     }, 1000)
     return () => clearInterval(timer)
-  }, [])
+  }, [startedAt])
 
   const minutes = Math.floor(elapsed / 60)
   const seconds = elapsed % 60
@@ -155,16 +153,12 @@ export default function ProgressScreen({ jobId, journal, filename, apiMode, onCo
         failCountRef.current = 0
         setProgress(progressByStatus[run.status] ?? 10)
         setStepIndex(stepByStatus[run.status] ?? 0)
-        setStepLabel(run.events?.at(-1)?.event_type?.replaceAll('_', ' ') || STEPS[0].label)
-
         if (run.status === 'verified') {
-          setStatus('done')
           setProgress(100)
           setCompleted(true)
           clearInterval(pollRef.current)
           setTimeout(() => onComplete(run), 2200)
         } else if (run.status === 'failed') {
-          setStatus('error')
           clearInterval(pollRef.current)
           onError('The worker could not verify this run. Inspect the run trace and try again.')
         }
@@ -177,14 +171,12 @@ export default function ProgressScreen({ jobId, journal, filename, apiMode, onCo
 
       setProgress(data.progress || 0)
       setStepIndex(data.step_index ?? 0)
-      if (data.step) setStepLabel(data.step)
       // Use backend elapsed if available (more accurate than client timer)
       if (data.elapsed_seconds != null) {
         setElapsed(Math.floor(data.elapsed_seconds))
       }
 
       if (data.status === 'done') {
-        setStatus('done')
         setProgress(100)
         setCompleted(true)
         clearInterval(pollRef.current)
@@ -198,7 +190,6 @@ export default function ProgressScreen({ jobId, journal, filename, apiMode, onCo
           }
         }, 2200)
       } else if (data.status === 'error') {
-        setStatus('error')
         clearInterval(pollRef.current)
         onError(data.error || 'Pipeline failed.')
       }
@@ -216,9 +207,13 @@ export default function ProgressScreen({ jobId, journal, filename, apiMode, onCo
   useEffect(() => {
     if (!jobId) return
     pollRef.current = setInterval(poll, 2000)
-    // Also poll immediately
-    poll()
-    return () => clearInterval(pollRef.current)
+    // Schedule the first poll after subscription so effects do not synchronously
+    // cascade state updates during render commit.
+    const immediatePoll = window.setTimeout(poll, 0)
+    return () => {
+      clearInterval(pollRef.current)
+      window.clearTimeout(immediatePoll)
+    }
   }, [jobId, poll])
 
   const showLongWait = elapsed >= 90

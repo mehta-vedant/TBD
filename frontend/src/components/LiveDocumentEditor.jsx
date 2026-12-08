@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Highlight from '@tiptap/extension-highlight'
@@ -7,12 +7,11 @@ import 'tippy.js/dist/tippy.css'
 import 'tippy.js/themes/light.css'
 
 export default function LiveDocumentEditor({ documentStructure, violations }) {
-    const [editorHtml, setEditorHtml] = useState('')
     const [activeViolation, setActiveViolation] = useState(null)
 
     // Format document structure into HTML
-    useEffect(() => {
-        if (!documentStructure) return
+    const editorHtml = useMemo(() => {
+        if (!documentStructure) return ''
         let html = ''
         if (documentStructure.title) html += `<h1>${documentStructure.title}</h1>`
         if (documentStructure.authors && documentStructure.authors.length > 0) {
@@ -41,13 +40,13 @@ export default function LiveDocumentEditor({ documentStructure, violations }) {
                 if (!v.text || v.text.trim() === '') return
 
                 // Escape regex for safety
-                const safeText = v.text.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')
+                const safeText = v.text.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
                 const regex = new RegExp(`(${safeText})`, 'gi')
                 // Wrap in span with data-violation-id
                 html = html.replace(regex, `<span class="violation-mark" data-violation-id="${v.id}">$1</span>`)
             })
         }
-        setEditorHtml(html)
+        return html
     }, [documentStructure, violations])
 
     const editor = useEditor({
