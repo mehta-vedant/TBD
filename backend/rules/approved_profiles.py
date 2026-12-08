@@ -18,6 +18,34 @@ _BUILT_IN_PROFILES = (
         "source_filename": "apa7.json",
         "source_url": "https://apastyle.apa.org/style-grammar-guidelines/paper-format",
     },
+    {
+        "rule_set_id": "ieee-v1",
+        "profile_key": "ieee",
+        "display_name": "IEEE",
+        "source_filename": "ieee.json",
+        "source_url": "https://journals.ieeeauthorcenter.ieee.org/wp-content/uploads/sites/7/IEEE_Reference_Guide.pdf",
+    },
+    {
+        "rule_set_id": "vancouver-v1",
+        "profile_key": "vancouver",
+        "display_name": "Vancouver",
+        "source_filename": "vancouver.json",
+        "source_url": "https://www.icmje.org/recommendations/browse/manuscript-preparation/preparing-for-submission.html",
+    },
+    {
+        "rule_set_id": "springer-v1",
+        "profile_key": "springer",
+        "display_name": "Springer",
+        "source_filename": "springer.json",
+        "source_url": "https://www.springer.com/gp/computer-science/lncs/forthcoming-proceedings",
+    },
+    {
+        "rule_set_id": "chicago17-v1",
+        "profile_key": "chicago",
+        "display_name": "Chicago 17th Edition",
+        "source_filename": "chicago.json",
+        "source_url": "https://www.chicagomanualofstyle.org/tools_citationguide.html",
+    },
 )
 
 

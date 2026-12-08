@@ -3,6 +3,7 @@ import unittest
 from persistence.database import create_session_factory
 from persistence.models import Base
 from persistence.run_repository import RunRepository
+from rules.approved_profiles import bootstrap_approved_profiles
 
 
 class RunRepositoryTests(unittest.TestCase):
@@ -98,6 +99,23 @@ class RunRepositoryTests(unittest.TestCase):
 
         self.assertEqual([run.run_id for run in all_runs], ["run_002", "run_001"])
         self.assertEqual([run.run_id for run in queued_runs], ["run_002"])
+
+    def test_bootstrap_seeds_each_supported_builtin_profile(self):
+        bootstrap_approved_profiles(self.repository)
+
+        profiles = self.repository.list_approved_rule_profiles()
+
+        self.assertEqual(
+            [(profile.profile_key, profile.display_name) for profile in profiles],
+            [
+                ("apa7", "APA 7th Edition"),
+                ("chicago", "Chicago 17th Edition"),
+                ("ieee", "IEEE"),
+                ("springer", "Springer"),
+                ("vancouver", "Vancouver"),
+            ],
+        )
+        self.assertTrue(all(len(profile.rules_sha256) == 64 for profile in profiles))
 
 
 if __name__ == "__main__":
