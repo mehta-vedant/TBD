@@ -6,14 +6,15 @@ from uuid import uuid4
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 from persistence.run_repository import RunRepository
+from storage.local_artifact_store import LocalArtifactStore
 
 
 MAX_DOCX_BYTES = 10 * 1024 * 1024
 
 
-def create_runs_router(repository: RunRepository) -> APIRouter:
+def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifactStore) -> APIRouter:
     """Build the run API with its persistence dependency supplied by the application."""
-    router = APIRouter(prefix="/v1/runs", tags=["runs"])
+    router = APIRouter(prefix="/v1", tags=["runs"])
 
     def serialize_run(run, *, include_events: bool = False) -> dict:
         payload = {
@@ -22,8 +23,11 @@ def create_runs_router(repository: RunRepository) -> APIRouter:
             "journal_profile_id": run.journal_profile_id,
             "rule_set_id": run.rule_set_id,
             "source_sha256": run.source_sha256,
+            "source_object_key": run.source_object_key,
+            "source_byte_size": run.source_byte_size,
             "article_type": run.article_type,
             "submission_stage": run.submission_stage,
+            "rule_snapshot_sha256": run.rule_snapshot_sha256,
         }
         if include_events:
             payload["events"] = [
@@ -37,14 +41,27 @@ def create_runs_router(repository: RunRepository) -> APIRouter:
             ]
         return payload
 
-    @router.post("", status_code=status.HTTP_201_CREATED)
+    @router.get("/rule-profiles", tags=["rule profiles"])
+    def list_rule_profiles() -> list[dict]:
+        return [
+            {
+                "rule_set_id": profile.rule_set_id,
+                "profile_key": profile.profile_key,
+                "display_name": profile.display_name,
+                "rules_sha256": profile.rules_sha256,
+                "source_url": profile.source_url,
+            }
+            for profile in repository.list_approved_rule_profiles()
+        ]
+
+    @router.post("/runs", status_code=status.HTTP_201_CREATED)
     async def create_run(
         file: UploadFile = File(...),
         journal_profile_id: str = Form(...),
         rule_set_id: str = Form(...),
         article_type: str = Form(...),
         submission_stage: str = Form(...),
-    ) -> dict[str, str]:
+    ) -> dict:
         if not file.filename or not file.filename.lower().endswith(".docx"):
             raise HTTPException(status_code=415, detail="Only .docx files are supported in the pilot.")
 
@@ -63,16 +80,37 @@ def create_runs_router(repository: RunRepository) -> APIRouter:
         if any(not value.strip() for value in values.values()):
             raise HTTPException(status_code=422, detail="Submission context fields cannot be blank.")
 
+        rule_profile = repository.get_approved_rule_profile(rule_set_id)
+        if rule_profile is None or rule_profile.profile_key != journal_profile_id:
+            raise HTTPException(
+                status_code=422,
+                detail="The selected rule profile is not an approved profile for this journal.",
+            )
+
         run_id = f"run_{uuid4().hex}"
         source_sha256 = hashlib.sha256(source_bytes).hexdigest()
-        run = repository.create_run(
-            run_id=run_id,
-            source_sha256=source_sha256,
-            **values,
-        )
+        try:
+            source_object_key = artifact_store.write_source(run_id=run_id, content=source_bytes)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Artifact storage is temporarily unavailable; the run was not created.",
+            ) from exc
+        try:
+            run = repository.create_run(
+                run_id=run_id,
+                source_sha256=source_sha256,
+                source_object_key=source_object_key,
+                source_byte_size=len(source_bytes),
+                rule_snapshot_sha256=rule_profile.rules_sha256,
+                **values,
+            )
+        except Exception:
+            artifact_store.delete(source_object_key)
+            raise
         return serialize_run(run)
 
-    @router.get("/{run_id}")
+    @router.get("/runs/{run_id}")
     def get_run(run_id: str) -> dict:
         run = repository.get_run(run_id)
         if run is None:

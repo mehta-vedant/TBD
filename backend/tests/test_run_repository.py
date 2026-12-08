@@ -11,6 +11,23 @@ class RunRepositoryTests(unittest.TestCase):
         Base.metadata.create_all(engine)
         self.repository = RunRepository(self.session_factory)
 
+    def test_approved_rule_profile_has_an_immutable_content_hash(self):
+        rules = {"document": {"font": "Times New Roman", "font_size": 12}}
+        profile = self.repository.create_rule_profile(
+            rule_set_id="apa7-v1",
+            profile_key="apa7",
+            display_name="APA 7",
+            rules=rules,
+            source_url="https://apastyle.apa.org/",
+        )
+
+        resolved = self.repository.get_approved_rule_profile("apa7-v1")
+
+        self.assertEqual(resolved.rule_set_id, "apa7-v1")
+        self.assertEqual(resolved.rules, rules)
+        self.assertEqual(profile.rules_sha256, resolved.rules_sha256)
+        self.assertEqual(len(resolved.rules_sha256), 64)
+
     def test_transition_persists_run_status_and_ordered_event(self):
         self.repository.create_run(
             run_id="run_001",
@@ -19,6 +36,9 @@ class RunRepositoryTests(unittest.TestCase):
             rule_set_id="apa7-v1",
             article_type="research",
             submission_stage="initial",
+            source_object_key="sources/run_001/manuscript.docx",
+            source_byte_size=42,
+            rule_snapshot_sha256="rule-snapshot-hash",
         )
 
         run = self.repository.transition(
@@ -45,6 +65,9 @@ class RunRepositoryTests(unittest.TestCase):
             rule_set_id="plos-one-v1",
             article_type="systematic-review",
             submission_stage="revision",
+            source_object_key="sources/run_002/manuscript.docx",
+            source_byte_size=64,
+            rule_snapshot_sha256="rule-snapshot-hash",
         )
 
         self.assertEqual(run.article_type, "systematic-review")

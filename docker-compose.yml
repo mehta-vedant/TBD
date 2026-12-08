@@ -31,15 +31,32 @@ services:
       dockerfile: Dockerfile.core
     environment:
       DATABASE_URL: postgresql+psycopg://agent_paperpal:${POSTGRES_PASSWORD:-local-dev-password}@postgres:5432/agent_paperpal
-      AUTO_CREATE_SCHEMA: "true"
+      AUTO_CREATE_SCHEMA: "false"
+      ARTIFACT_STORAGE_DIR: /var/lib/agent-paperpal/artifacts
       CORS_ORIGINS: http://localhost:5173
     ports:
       - "8000:8000"
+    volumes:
+      - api_artifacts:/var/lib/agent-paperpal/artifacts
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.core
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_paperpal:${POSTGRES_PASSWORD:-local-dev-password}@postgres:5432/agent_paperpal
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  api_artifacts:

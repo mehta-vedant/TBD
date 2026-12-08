@@ -1,4 +1,5 @@
 import hashlib
+import tempfile
 import unittest
 
 from fastapi.testclient import TestClient
@@ -8,16 +9,19 @@ from main_v1 import create_app
 
 class PlatformAppTests(unittest.TestCase):
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
         self.client_context = TestClient(
             create_app(
                 database_url="sqlite+pysqlite:///:memory:",
                 auto_create_schema=True,
+                artifact_storage_dir=self.temp_dir.name,
             )
         )
         self.client = self.client_context.__enter__()
 
     def tearDown(self):
         self.client_context.__exit__(None, None, None)
+        self.temp_dir.cleanup()
 
     def test_health_and_run_intake_are_available_from_the_platform_app(self):
         health = self.client.get("/health")

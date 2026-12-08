@@ -1,7 +1,8 @@
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
 
 WORKDIR /app
 
@@ -10,7 +11,9 @@ RUN pip install --no-cache-dir -r requirements-core.txt
 
 COPY . .
 
-RUN useradd --create-home appuser
+RUN useradd --uid 10001 --create-home appuser \
+    && mkdir -p /var/lib/agent-paperpal/artifacts \
+    && chown -R appuser:appuser /var/lib/agent-paperpal
 USER appuser
 
 EXPOSE 8000

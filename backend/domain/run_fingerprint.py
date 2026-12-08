@@ -6,6 +6,17 @@ from collections.abc import Mapping
 from typing import Any
 
 
+def canonical_json_sha256(value: Any) -> str:
+    """Return a stable digest for JSON-compatible evidence or rule content."""
+    canonical_payload = json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical_payload).hexdigest()
+
+
 def create_run_fingerprint(
     *,
     source_bytes: bytes,
@@ -20,10 +31,4 @@ def create_run_fingerprint(
         "rule_set_id": rule_set_id,
         "source_sha256": hashlib.sha256(source_bytes).hexdigest(),
     }
-    canonical_payload = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=True,
-    ).encode("utf-8")
-    return hashlib.sha256(canonical_payload).hexdigest()
+    return canonical_json_sha256(payload)

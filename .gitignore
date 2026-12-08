@@ -24,6 +24,7 @@ frontend/.env
 backend/uploads/
 backend/outputs/
 backend/agent_paperpal.db
+backend/artifacts/
 
 # Node
 node_modules/

@@ -10,6 +10,8 @@ from api.v1.runs import create_runs_router
 from persistence.database import create_session_factory
 from persistence.models import Base
 from persistence.run_repository import RunRepository
+from rules.approved_profiles import bootstrap_approved_profiles
+from storage.local_artifact_store import LocalArtifactStore
 
 
 def _cors_origins() -> list[str]:
@@ -21,7 +23,10 @@ def _cors_origins() -> list[str]:
 
 
 def create_app(
-    *, database_url: str | None = None, auto_create_schema: bool | None = None
+    *,
+    database_url: str | None = None,
+    auto_create_schema: bool | None = None,
+    artifact_storage_dir: str | None = None,
 ) -> FastAPI:
     """Create the v1 API without importing the legacy in-process pipeline."""
     configured_database_url = database_url or os.getenv(
@@ -33,11 +38,15 @@ def create_app(
         else os.getenv("AUTO_CREATE_SCHEMA", "false").lower() == "true"
     )
     session_factory, engine = create_session_factory(configured_database_url)
+    artifact_store = LocalArtifactStore(
+        artifact_storage_dir or os.getenv("ARTIFACT_STORAGE_DIR", "./artifacts")
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if create_schema:
             Base.metadata.create_all(engine)
+        bootstrap_approved_profiles(app.state.run_repository)
         yield
         engine.dispose()
 
@@ -55,7 +64,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.run_repository = RunRepository(session_factory)
-    app.include_router(create_runs_router(app.state.run_repository))
+    app.include_router(create_runs_router(app.state.run_repository, artifact_store=artifact_store))
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

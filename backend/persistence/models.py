@@ -1,13 +1,29 @@
 """SQLAlchemy models for durable manuscript-preparation runs."""
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
     """Base metadata for application-owned persistent records."""
+
+
+class RuleProfileRecord(Base):
+    """Approved, versioned rule snapshot that can safely govern a run."""
+
+    __tablename__ = "rule_profiles"
+
+    rule_set_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    profile_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    rules: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    rules_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="approved")
+    approved_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class RunRecord(Base):
@@ -16,7 +32,12 @@ class RunRecord(Base):
     run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     journal_profile_id: Mapped[str] = mapped_column(String(128), nullable=False)
     source_sha256: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Nullable solely for local runs created before durable artifact storage
+    # existed. New intake always supplies both fields.
+    source_object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source_byte_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rule_set_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    rule_snapshot_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     article_type: Mapped[str] = mapped_column(String(64), nullable=False)
     submission_stage: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="created")

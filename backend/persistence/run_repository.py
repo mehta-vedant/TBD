@@ -2,8 +2,9 @@
 
 from sqlalchemy import func, select
 
+from domain.run_fingerprint import canonical_json_sha256
 from domain.run_state import RunStatus, transition as validate_transition
-from persistence.models import RunRecord, StageEventRecord
+from persistence.models import RuleProfileRecord, RunRecord, StageEventRecord
 
 
 class RunRepository:
@@ -16,7 +17,10 @@ class RunRepository:
         run_id: str,
         journal_profile_id: str,
         source_sha256: str,
+        source_object_key: str,
+        source_byte_size: int,
         rule_set_id: str,
+        rule_snapshot_sha256: str,
         article_type: str,
         submission_stage: str,
     ) -> RunRecord:
@@ -25,7 +29,10 @@ class RunRepository:
                 run_id=run_id,
                 journal_profile_id=journal_profile_id,
                 source_sha256=source_sha256,
+                source_object_key=source_object_key,
+                source_byte_size=source_byte_size,
                 rule_set_id=rule_set_id,
+                rule_snapshot_sha256=rule_snapshot_sha256,
                 article_type=article_type,
                 submission_stage=submission_stage,
                 status=RunStatus.CREATED.value,
@@ -40,6 +47,51 @@ class RunRepository:
                 )
             )
         return run
+
+    def create_rule_profile(
+        self,
+        *,
+        rule_set_id: str,
+        profile_key: str,
+        display_name: str,
+        rules: dict,
+        source_url: str | None,
+    ) -> RuleProfileRecord:
+        rules_sha256 = canonical_json_sha256(rules)
+        with self._session_factory.begin() as session:
+            existing = session.get(RuleProfileRecord, rule_set_id)
+            if existing is not None:
+                if existing.rules_sha256 != rules_sha256:
+                    raise ValueError(f"Rule profile '{rule_set_id}' already exists with different content.")
+                return existing
+            profile = RuleProfileRecord(
+                rule_set_id=rule_set_id,
+                profile_key=profile_key,
+                display_name=display_name,
+                rules=rules,
+                rules_sha256=rules_sha256,
+                source_url=source_url,
+                status="approved",
+            )
+            session.add(profile)
+        return profile
+
+    def get_approved_rule_profile(self, rule_set_id: str) -> RuleProfileRecord | None:
+        with self._session_factory() as session:
+            profile = session.get(RuleProfileRecord, rule_set_id)
+            if profile is None or profile.status != "approved":
+                return None
+            return profile
+
+    def list_approved_rule_profiles(self) -> list[RuleProfileRecord]:
+        with self._session_factory() as session:
+            return list(
+                session.scalars(
+                    select(RuleProfileRecord)
+                    .where(RuleProfileRecord.status == "approved")
+                    .order_by(RuleProfileRecord.display_name)
+                )
+            )
 
     def get_run(self, run_id: str) -> RunRecord | None:
         with self._session_factory() as session:

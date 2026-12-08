@@ -1,4 +1,5 @@
 import hashlib
+import tempfile
 import unittest
 
 from fastapi import FastAPI
@@ -8,18 +9,34 @@ from api.v1.runs import create_runs_router
 from persistence.database import create_session_factory
 from persistence.models import Base
 from persistence.run_repository import RunRepository
+from storage.local_artifact_store import LocalArtifactStore
 
 
 class RunApiTests(unittest.TestCase):
     def setUp(self):
         session_factory, engine = create_session_factory("sqlite+pysqlite:///:memory:")
         Base.metadata.create_all(engine)
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.repository = RunRepository(session_factory)
+        self.repository.create_rule_profile(
+            rule_set_id="apa7-v1",
+            profile_key="apa7",
+            display_name="APA 7",
+            rules={"document": {"font": "Times New Roman", "font_size": 12}},
+            source_url="https://apastyle.apa.org/",
+        )
         app = FastAPI()
-        app.include_router(create_runs_router(RunRepository(session_factory)))
+        app.include_router(
+            create_runs_router(
+                self.repository,
+                artifact_store=LocalArtifactStore(self.temp_dir.name),
+            )
+        )
         self.client = TestClient(app)
 
     def tearDown(self):
         self.client.close()
+        self.temp_dir.cleanup()
 
     def test_creates_a_docx_run_with_the_uploaded_source_hash(self):
         source = b"docx fixture bytes"
@@ -45,12 +62,39 @@ class RunApiTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "created")
         self.assertEqual(response.json()["journal_profile_id"], "apa7")
         self.assertEqual(response.json()["source_sha256"], hashlib.sha256(source).hexdigest())
+        self.assertEqual(response.json()["rule_snapshot_sha256"], hashlib.sha256(
+            b'{"document":{"font":"Times New Roman","font_size":12}}'
+        ).hexdigest())
+        self.assertEqual(
+            LocalArtifactStore(self.temp_dir.name).read(response.json()["source_object_key"]),
+            source,
+        )
 
         retrieved = self.client.get(f"/v1/runs/{response.json()['run_id']}")
 
         self.assertEqual(retrieved.status_code, 200)
         self.assertEqual(retrieved.json()["status"], "created")
         self.assertEqual(retrieved.json()["events"][0]["event_type"], "run_created")
+
+    def test_rejects_an_unapproved_rule_profile(self):
+        response = self.client.post(
+            "/v1/runs",
+            data={
+                "journal_profile_id": "unknown",
+                "rule_set_id": "unknown-v1",
+                "article_type": "research",
+                "submission_stage": "initial",
+            },
+            files={
+                "file": (
+                    "manuscript.docx",
+                    b"docx fixture bytes",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
 
     def test_rejects_a_non_docx_upload(self):
         response = self.client.post(
