@@ -51,6 +51,7 @@ An API route is a backend URL that the frontend calls to request work or retriev
 | Route | What it does |
 | --- | --- |
 | `GET /journals` | Returns available built-in journals. |
+| `POST /v1/runs` | Creates an immutable, DOCX-only preparation run with a journal rule-set revision and source hash. |
 | `POST /journals/discover` | Finds evidence-backed candidates for an unfamiliar journal. |
 | `POST /journals/discover/{draftId}/select-source` | Selects the source to review. |
 | `POST /journals/discover/{draftId}/approve` | Creates an approved, versioned rule set. |
@@ -98,6 +99,24 @@ The core data has relationships: users, documents, formatting jobs, rule-set ver
 - Add source freshness checks and scheduled re-review for approved journal rules.
 
 ## Run locally
+
+### Platform core (recommended first demo)
+
+The new v1 platform core is deliberately separate from the legacy CrewAI process. It starts a FastAPI API, PostgreSQL, and Redis with no AI key required, so the durable intake workflow can be demonstrated and tested independently.
+
+```bash
+docker compose up --build --wait
+```
+
+Open `http://localhost:8000/docs` to exercise the API, or use `POST /v1/runs` with a `.docx` file and these form fields: `journal_profile_id`, `rule_set_id`, `article_type`, and `submission_stage`.
+
+To stop the local stack while preserving the local PostgreSQL volume:
+
+```bash
+docker compose down
+```
+
+`docker compose down -v` also removes the local database volume. Use it only when you intentionally want a clean local environment.
 
 ### Backend
 

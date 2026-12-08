@@ -23,6 +23,7 @@ frontend/.env
 # Uploaded/generated files
 backend/uploads/
 backend/outputs/
+backend/agent_paperpal.db
 
 # Node
 node_modules/
