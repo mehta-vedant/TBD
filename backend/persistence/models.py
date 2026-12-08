@@ -17,6 +17,8 @@ class RunRecord(Base):
     journal_profile_id: Mapped[str] = mapped_column(String(128), nullable=False)
     source_sha256: Mapped[str] = mapped_column(String(128), nullable=False)
     rule_set_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    article_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    submission_stage: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="created")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(

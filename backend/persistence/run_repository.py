@@ -17,6 +17,8 @@ class RunRepository:
         journal_profile_id: str,
         source_sha256: str,
         rule_set_id: str,
+        article_type: str,
+        submission_stage: str,
     ) -> RunRecord:
         with self._session_factory.begin() as session:
             run = RunRecord(
@@ -24,6 +26,8 @@ class RunRepository:
                 journal_profile_id=journal_profile_id,
                 source_sha256=source_sha256,
                 rule_set_id=rule_set_id,
+                article_type=article_type,
+                submission_stage=submission_stage,
                 status=RunStatus.CREATED.value,
             )
             session.add(run)

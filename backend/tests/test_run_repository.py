@@ -17,6 +17,8 @@ class RunRepositoryTests(unittest.TestCase):
             journal_profile_id="apa7",
             source_sha256="source-hash",
             rule_set_id="apa7-v1",
+            article_type="research",
+            submission_stage="initial",
         )
 
         run = self.repository.transition(
@@ -31,6 +33,19 @@ class RunRepositoryTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0].sequence, 1)
         self.assertEqual(events[0].event_type, "run_queued")
+
+    def test_create_run_persists_submission_context(self):
+        run = self.repository.create_run(
+            run_id="run_002",
+            journal_profile_id="plos-one",
+            source_sha256="source-hash",
+            rule_set_id="plos-one-v1",
+            article_type="systematic-review",
+            submission_stage="revision",
+        )
+
+        self.assertEqual(run.article_type, "systematic-review")
+        self.assertEqual(run.submission_stage, "revision")
 
 
 if __name__ == "__main__":
