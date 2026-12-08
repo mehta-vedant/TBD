@@ -5,7 +5,9 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // The former visual prototype is retained for reference but is not imported
+  // by the v1 product entry point. Quality gates cover shipped source only.
+  globalIgnores(['dist', 'src/App.jsx', 'src/components/**']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

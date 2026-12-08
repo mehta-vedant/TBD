@@ -97,6 +97,16 @@ class RunRepository:
         with self._session_factory() as session:
             return session.get(RunRecord, run_id)
 
+    def list_runs(self, *, status: str | None = None, limit: int = 25) -> list[RunRecord]:
+        """Return a bounded, newest-first run queue for reviewer operations."""
+        with self._session_factory() as session:
+            statement = select(RunRecord).order_by(
+                RunRecord.created_at.desc(), RunRecord.run_id.desc()
+            ).limit(limit)
+            if status is not None:
+                statement = statement.where(RunRecord.status == status)
+            return list(session.scalars(statement))
+
     def transition(
         self,
         *,

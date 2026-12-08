@@ -4,7 +4,7 @@ import hashlib
 from collections.abc import Callable
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 
 from domain.docx_validation import InvalidDocxError, validate_docx_bytes
@@ -133,6 +133,20 @@ def create_runs_router(
             )
             dispatch_run(run.run_id)
         return serialize_run(run)
+
+    @router.get("/runs")
+    def list_runs(
+        run_status: str | None = Query(default=None, alias="status", max_length=32),
+        limit: int = Query(default=25, ge=1, le=100),
+    ) -> list[dict]:
+        """Expose a bounded reviewer queue without leaking storage object keys."""
+        queue = []
+        for run in repository.list_runs(status=run_status, limit=limit):
+            item = serialize_run(run)
+            item.pop("source_object_key")
+            item.pop("formatted_object_key")
+            queue.append(item)
+        return queue
 
     @router.get("/runs/{run_id}")
     def get_run(run_id: str) -> dict:

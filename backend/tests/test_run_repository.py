@@ -73,6 +73,32 @@ class RunRepositoryTests(unittest.TestCase):
         self.assertEqual(run.article_type, "systematic-review")
         self.assertEqual(run.submission_stage, "revision")
 
+    def test_list_runs_is_newest_first_and_can_filter_status(self):
+        for run_id in ("run_001", "run_002"):
+            self.repository.create_run(
+                run_id=run_id,
+                journal_profile_id="apa7",
+                source_sha256=f"source-{run_id}",
+                rule_set_id="apa7-v1",
+                article_type="research",
+                submission_stage="initial",
+                source_object_key=f"sources/{run_id}/manuscript.docx",
+                source_byte_size=42,
+                rule_snapshot_sha256="rule-snapshot-hash",
+            )
+        self.repository.transition(
+            run_id="run_002",
+            target_status="queued",
+            stage="dispatch",
+            event_type="run_queued",
+        )
+
+        all_runs = self.repository.list_runs()
+        queued_runs = self.repository.list_runs(status="queued")
+
+        self.assertEqual([run.run_id for run in all_runs], ["run_002", "run_001"])
+        self.assertEqual([run.run_id for run in queued_runs], ["run_002"])
+
 
 if __name__ == "__main__":
     unittest.main()

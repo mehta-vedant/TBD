@@ -115,6 +115,7 @@ The local stack includes a Celery worker. A new run is durably recorded, queued,
 | Route | Purpose |
 | --- | --- |
 | `GET /v1/rule-profiles` | Lists approved profiles eligible for formatting. |
+| `GET /v1/runs` | Lists a bounded reviewer queue; accepts optional `status` and `limit` filters. |
 | `GET /v1/runs/{runId}` | Shows lifecycle events, output key, verification evidence, score, and coverage. |
 | `GET /v1/runs/{runId}/artifact` | Downloads the verified formatted DOCX when the run is complete. |
 
@@ -143,6 +144,11 @@ cd frontend
 npm install
 npm run dev
 ```
+
+The reviewer interface is served at `http://localhost:5173` and calls the v1 API at
+`http://localhost:8000` by default. To point it at another API, copy
+`frontend/.env.example` to `frontend/.env.local` and set `VITE_BACKEND_URL` before
+starting Vite.
 
 Configure the required database and AI environment variables before starting the backend. See the source configuration and backend requirements for the exact variables used by your setup.
 

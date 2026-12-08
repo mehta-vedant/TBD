@@ -160,6 +160,33 @@ class RunApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 422)
 
+    def test_lists_the_reviewer_run_queue_with_a_bounded_limit(self):
+        created = self.client.post(
+            "/v1/runs",
+            data={
+                "journal_profile_id": "apa7",
+                "rule_set_id": "apa7-v1",
+                "article_type": "research",
+                "submission_stage": "initial",
+            },
+            files={
+                "file": (
+                    "manuscript.docx",
+                    build_docx_bytes(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+
+        response = self.client.get("/v1/runs?limit=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        self.assertEqual(response.json()[0]["run_id"], created.json()["run_id"])
+        self.assertNotIn("events", response.json()[0])
+        self.assertNotIn("source_object_key", response.json()[0])
+        self.assertNotIn("formatted_object_key", response.json()[0])
+
 
 if __name__ == "__main__":
     unittest.main()
