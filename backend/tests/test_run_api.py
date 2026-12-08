@@ -1,7 +1,9 @@
 import hashlib
+from io import BytesIO
 import tempfile
 import unittest
 
+from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -10,6 +12,14 @@ from persistence.database import create_session_factory
 from persistence.models import Base
 from persistence.run_repository import RunRepository
 from storage.local_artifact_store import LocalArtifactStore
+
+
+def build_docx_bytes() -> bytes:
+    document = Document()
+    document.add_paragraph("A valid manuscript fixture.")
+    stream = BytesIO()
+    document.save(stream)
+    return stream.getvalue()
 
 
 class RunApiTests(unittest.TestCase):
@@ -39,7 +49,7 @@ class RunApiTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_creates_a_docx_run_with_the_uploaded_source_hash(self):
-        source = b"docx fixture bytes"
+        source = build_docx_bytes()
 
         response = self.client.post(
             "/v1/runs",
@@ -88,7 +98,27 @@ class RunApiTests(unittest.TestCase):
             files={
                 "file": (
                     "manuscript.docx",
-                    b"docx fixture bytes",
+                    build_docx_bytes(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_rejects_a_docx_filename_with_invalid_package_bytes(self):
+        response = self.client.post(
+            "/v1/runs",
+            data={
+                "journal_profile_id": "apa7",
+                "rule_set_id": "apa7-v1",
+                "article_type": "research",
+                "submission_stage": "initial",
+            },
+            files={
+                "file": (
+                    "manuscript.docx",
+                    b"not a docx package",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 )
             },
@@ -122,7 +152,7 @@ class RunApiTests(unittest.TestCase):
             files={
                 "file": (
                     "manuscript.docx",
-                    b"docx fixture bytes",
+                    build_docx_bytes(),
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 )
             },

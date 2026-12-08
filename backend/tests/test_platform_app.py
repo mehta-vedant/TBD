@@ -1,10 +1,20 @@
 import hashlib
+from io import BytesIO
 import tempfile
 import unittest
 
+from docx import Document
 from fastapi.testclient import TestClient
 
 from main_v1 import create_app
+
+
+def build_docx_bytes() -> bytes:
+    document = Document()
+    document.add_paragraph("A valid platform app fixture.")
+    stream = BytesIO()
+    document.save(stream)
+    return stream.getvalue()
 
 
 class PlatformAppTests(unittest.TestCase):
@@ -25,7 +35,7 @@ class PlatformAppTests(unittest.TestCase):
 
     def test_health_and_run_intake_are_available_from_the_platform_app(self):
         health = self.client.get("/health")
-        source = b"docx fixture bytes"
+        source = build_docx_bytes()
         run = self.client.post(
             "/v1/runs",
             data={

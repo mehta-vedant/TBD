@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
+from domain.docx_validation import InvalidDocxError, validate_docx_bytes
 from persistence.run_repository import RunRepository
 from storage.local_artifact_store import LocalArtifactStore
 
@@ -70,6 +71,10 @@ def create_runs_router(repository: RunRepository, *, artifact_store: LocalArtifa
             raise HTTPException(status_code=422, detail="The uploaded DOCX is empty.")
         if len(source_bytes) > MAX_DOCX_BYTES:
             raise HTTPException(status_code=413, detail="The uploaded DOCX exceeds the 10 MiB pilot limit.")
+        try:
+            validate_docx_bytes(source_bytes)
+        except InvalidDocxError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
         values = {
             "journal_profile_id": journal_profile_id,
